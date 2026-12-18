@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SGIO · CONSTRUMAX — Sistema Integrado y Respaldo de Defensa (A4)</title>
+  <style>
+    /* =====================================================================
+       VARIABLES Y ESTILOS BASE (SIN DEPENDENCIAS EXTERNAS)
+       ===================================================================== */
+    :root {
+      --navy-950: #0b172a;
+      --navy-900: #142d4c;
+      --navy-800: #1b365d;
+      --navy-700: #2c6e91;
+      --orange-600: #ea580c;
+      --orange-500: #f97316;
+      --orange-50: #fff7ed;
+      --emerald-700: #047857;
+      --emerald-100: #d1fae5;
+      --amber-800: #92400e;
+      --amber-100: #fef3c7;
+      --red-700: #b91c1c;
+      --red-100: #fee2e2;
+      --slate-50: #f8fafc;
+      --slate-100: #f1f5f9;
+      --slate-200: #e2e8f0;
+      --slate-300: #cbd5e1;
+      --slate-500: #64748b;
+      --slate-700: #334155;
+      --slate-900: #0f172a;
+      --radius: 12px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; font-family: var(--font-sans); background: var(--slate-100); color: var(--slate-900); line-height: 1.45; }
+    button, input, select { font-family: inherit; font-size: inherit; }
+
+    /* LAYOUT PRINCIPAL */
+    .app-shell { display: flex; min-height: 100vh; position: relative; }
+
+    /* SIDEBAR DESPLEGABLE */
+    .sidebar {
+      width: 280px;
+      background: var(--navy-950);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex-shrink: 0;
+      transition: width 0.25s ease, transform 0.25s ease;
+      z-index: 40;
+      box-shadow: 2px 0 12px rgba(0, 0, 0, 0.15);
+    }
+    .sidebar.collapsed { width: 72px; }
+    .sidebar.collapsed .hide-when-collapsed { display: none; }
+    .sidebar.collapsed .nav-btn { justify-content: center; padding: 12px 0; }
+    .sidebar.collapsed .brand-box { justify-content: center; padding: 16px 8px; }
+
+    .brand-box {
+      padding: 18px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--orange-500), var(--orange-600));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .brand-title { font-weight: 800; font-size: 15px; letter-spacing: 0.5px; }
+    .brand-sub { font-size: 11px; color: #94a3b8; font-family: var(--font-mono); }
+
+    .role-box {
+      padding: 12px 14px;
+      background: rgba(255,255,255,0.04);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .role-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; font-weight: 700; display: block; margin-bottom: 6px; }
+    .role-select {
+      width: 100%;
+      background: var(--slate-900);
+      color: #fff;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .nav-menu { padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .nav-group { font-size: 10px; text-transform: uppercase; letter-spacing: 0.7px; color: #64748b; font-weight: 700; padding: 10px 10px 4px; }
+    .nav-btn {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      padding: 10px 12px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-btn:hover { background: var(--navy-800); color: #fff; }
+    .nav-btn.active { background: var(--orange-600); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(234,88,12,0.35); }
+    .nav-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .nav-icon { font-size: 15px; width: 20px; text-align: center; flex-shrink: 0; }
+    .nav-tag { font-size: 10px; font-family: var(--font-mono); background: rgba(0,0,0,0.25); padding: 2px 6px; border-radius: 6px; flex-shrink: 0; }
+
+    .sidebar-footer {
+      padding: 14px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .btn-reset {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-reset:hover { background: #334155; }
+
+    /* OVERLAY MÓVIL */
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 35;
+    }
+    .sidebar-backdrop.open { display: block; }
+
+    /* MAIN CONTENT */
+    .main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+    .topbar {
+      background: #fff;
+      border-bottom: 1px solid var(--slate-200);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 25;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .hamburger-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      border: 1px solid var(--slate-300);
+      background: #fff;
+      color: var(--navy-900);
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .hamburger-btn:hover { background: var(--slate-100); }
+    .topbar-title { font-size: 17px; font-weight: 800; color: var(--navy-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-sub { font-size: 11px; color: var(--orange-600); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    .db-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--emerald-100);
+      color: var(--emerald-700);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+    }
+    .db-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald-700); }
+
+    .btn-print {
+      background: var(--navy-900);
+      color: #fff;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 2px 6px rgba(20, 45, 76, 0.25);
+    }
+    .btn-print:hover { background: var(--navy-800); }
+
+    .content-wrapper { padding: 20px; max-width: 1280px; width: 100%; margin: 0 auto; }
+    .view-section { display: none; animation: fadeIn 0.2s ease; }
+    .view-section.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* COMPONENTES REUTILIZABLES */
+    .card {
+      background: #fff;
+      border: 1px solid var(--slate-200);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--slate-200);
+    }
+    .card-title { font-size: 15px; font-weight: 800; color: var(--navy-900); }
+    .card-desc { font-size: 12px; color: var(--slate-500); margin-top: 2px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+    .kpi-card {
+      background: #fff;
+      border: 1px solid var(--slate-200);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-card.highlight-orange { border-color: var(--orange-500); background: var(--orange-50); }
+    .kpi-card.highlight-amber { border-color: #f59e0b; background: #fffbeb; }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--slate-500); letter-spacing: 0.4px; }
+    .kpi-val { font-size: 26px; font-weight: 800; color: var(--navy-900); font-family: var(--font-mono); margin: 4px 0; }
+    .kpi-note { font-size: 11px; color: var(--slate-500); }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+    .badge-ok { background: var(--emerald-100); color: var(--emerald-700); }
+    .badge-warn { background: var(--amber-100); color: var(--amber-800); }
+    .badge-err { background: var(--red-100); color: var(--red-700); }
+    .badge-info { background: #e0f2fe; color: #0369a1; }
+    .badge-navy { background: var(--navy-900); color: #fff; }
+
+    .btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--slate-300);
+      background: #fff;
+      color: var(--slate-900);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: var(--slate-100); }
+    .btn-primary { background: var(--orange-600); border-color: var(--orange-600); color: #fff; }
+    .btn-primary:hover { background: #c2410c; }
+    .btn-navy { background: var(--navy-900); border-color: var(--navy-900); color: #fff; }
+    .btn-navy:hover { background: var(--navy-800); }
+    .btn-emerald { background: var(--emerald-700); border-color: var(--emerald-700); color: #fff; }
+    .btn-emerald:hover { background: #065f46; }
+    .btn-danger { background: #fff; border-color: #fca5a5; color: var(--red-700); }
+    .btn-danger:hover { background: var(--red-100); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-label { font-size: 12px; font-weight: 700; color: var(--slate-700); }
+    .form-control {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--slate-300);
+      background: #fff;
+      color: var(--slate-900);
+      font-size: 13px;
+      outline: none;
+    }
+    .form-control:focus { border-color: var(--navy-700); box-shadow: 0 0 0 2px rgba(44, 110, 145, 0.15); }
+    .mono { font-family: var(--font-mono); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th {
+      background: var(--slate-50);
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--slate-500);
+      border-bottom: 2px solid var(--slate-200);
+    }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--slate-100); vertical-align: middle; }
+    tr:hover td { background: var(--slate-50); }
+    .text-right { text-align: right; }
+
+    /* STEPPER R1 */
+    .stepper { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .step-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--slate-200);
+      color: var(--slate-700);
+    }
+    .step-pill.active { background: var(--orange-600); color: #fff; }
+    .step-pill.done { background: var(--emerald-700); color: #fff; }
+
+    .alert-box {
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      border: 1px solid var(--slate-200);
+      margin-bottom: 12px;
+    }
+    .alert-ok { background: var(--emerald-100); border-color: #6ee7b7; color: #064e3b; }
+    .alert-warn { background: var(--amber-100); border-color: #fcd34d; color: #78350f; }
+    .alert-err { background: var(--red-100); border-color: #fca5a5; color: #7f1d1d; }
+    .alert-info { background: #e0f2fe; border-color: #7dd3fc; color: #0c4a6e; }
+
+    /* ESTADO VACÍO GUIADO */
+    .empty-state {
+      text-align: center;
+      padding: 36px 20px;
+      background: var(--slate-50);
+      border: 2px dashed var(--slate-300);
+      border-radius: var(--radius);
+    }
+    .empty-state h3 { font-size: 16px; color: var(--navy-900); margin-bottom: 6px; }
+    .empty-state p { font-size: 13px; color: var(--slate-500); max-width: 460px; margin: 0 auto 14px; }
+
+    /* CHAT ASISTENTE */
+    .chat-box {
+      height: 360px;
+      overflow-y: auto;
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .msg { max-width: 82%; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; }
+    .msg-bot { background: #fff; border: 1px solid var(--slate-200); align-self: flex-start; border-top-left-radius: 2px; }
+    .msg-user { background: var(--navy-900); color: #fff; align-self: flex-end; border-top-right-radius: 2px; }
+
+    /* ACCORDIONS RESPALDO */
+    details.script-block {
+      border: 1px solid var(--slate-200);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      background: #fff;
+      overflow: hidden;
+    }
+    details.script-block summary {
+      padding: 12px 16px;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--navy-900);
+      cursor: pointer;
+      background: var(--slate-50);
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.script-block[open] summary { border-bottom: 1px solid var(--slate-200); background: #eef2ff; }
+    .script-body { padding: 12px 16px; font-size: 12.5px; color: var(--slate-700); }
+
+    /* MODAL */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      border-radius: var(--radius);
+      max-width: 520px;
+      width: 100%;
+      overflow: hidden;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+    }
+    .modal-head {
+      background: var(--navy-900);
+      color: #fff;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-body { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+
+    /* TOASTS */
+    .toast-wrap { position: fixed; bottom: 18px; right: 18px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
+    .toast {
+      padding: 12px 14px;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 12px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      border-left: 5px solid var(--orange-500);
+      background: var(--navy-900);
+    }
+    .toast.ok { border-color: #10b981; }
+    .toast.err { border-color: #ef4444; background: #7f1d1d; }
+    .toast.warn { border-color: #f59e0b; background: #78350f; }
+
+    /* RESPONSIVE */
+    @media (max-width: 1024px) {
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .grid-3 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 820px) {
+      .sidebar {
+        position: fixed;
+        top: 0; left: 0; bottom: 0;
+        transform: translateX(-100%);
+        width: 280px !important;
+      }
+      .sidebar.mobile-open { transform: translateX(0); }
+      .sidebar.collapsed .hide-when-collapsed { display: initial; }
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .db-pill { display: none; }
+    }
+
+    /* =====================================================================
+       ESTILOS DE IMPRESIÓN / PDF (@media print)
+       ===================================================================== */
+    .print-only-header { display: none; }
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      .sidebar, .topbar, .sidebar-backdrop, .toast-wrap, .no-print, button, .btn, .preset-bar, .chat-form {
+        display: none !important;
+      }
+      .app-shell, .main-area, .content-wrapper {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+      .print-only-header {
+        display: block !important;
+        border-bottom: 2px solid #0f172a;
+        padding-bottom: 8px;
+        margin-bottom: 14px;
+      }
+      .card, .kpi-card, details.script-block {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+        margin-bottom: 12px !important;
+      }
+      details.script-block .script-body { display: block !important; }
+      .view-section.active { display: block !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()"></div>
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <div class="app-shell">
+    <!-- =================================================================
+         MENÚ LATERAL DESPLEGABLE
+         ================================================================= -->
+    <aside class="sidebar" id="sidebar">
+      <div>
+        <div class="brand-box">
+          <div class="brand-logo">C</div>
+          <div class="hide-when-collapsed">
+            <div class="brand-title">CONSTRUMAX</div>
+            <div class="brand-sub">SGIO · Defensa A4</div>
+          </div>
+        </div>
+
+        <div class="role-box hide-when-collapsed">
+          <label class="role-label" for="roleSelect">Rol Operativo Simulado</label>
+          <select id="roleSelect" class="role-select" onchange="changeRole(this.value)">
+            <option value="ALMACEN">Encargado de Almacén</option>
+            <option value="COMPRAS">Responsable de Compras</option>
+            <option value="VENTAS">Ejecutivo de Ventas</option>
+            <option value="ADMIN">Supervisor Administración (Auditor)</option>
+          </select>
+        </div>
+
+        <nav class="nav-menu">
+          <div class="nav-group hide-when-collapsed">Operación Principal</div>
+
+          <button class="nav-btn active" data-view="existencias" onclick="switchView('existencias')">
+            <span class="nav-left"><span class="nav-icon">📦</span><span class="hide-when-collapsed">Existencias y Alertas</span></span>
+            <span class="nav-tag hide-when-collapsed">P4/P5·R2</span>
+          </button>
+
+          <button class="nav-btn" data-view="recepcion" onclick="switchView('recepcion')">
+            <span class="nav-left"><span class="nav-icon">🚚</span><span class="hide-when-collapsed">Recepción Parcial</span></span>
+            <span class="nav-tag hide-when-collapsed">P3·R1</span>
+          </button>
+
+          <button class="nav-btn" data-view="reposicion" onclick="switchView('reposicion')">
+            <span class="nav-left"><span class="nav-icon">🧮</span><span class="hide-when-collapsed">Motor de Reposición</span></span>
+            <span class="nav-tag hide-when-collapsed">P6</span>
+          </button>
+
+          <button class="nav-btn" data-view="asistente" onclick="switchView('asistente')">
+            <span class="nav-left"><span class="nav-icon">🤖</span><span class="hide-when-collapsed">Asistente Operativo</span></span>
+            <span class="nav-tag hide-when-collapsed">P7·RF-16</span>
+          </button>
+
+          <div class="nav-group hide-when-collapsed">Auditoría & Defensa</div>
+
+          <button class="nav-btn" data-view="kardex" onclick="switchView('kardex')">
+            <span class="nav-left"><span class="nav-icon">📜</span><span class="hide-when-collapsed">Bitácora Kardex</span></span>
+            <span class="nav-tag hide-when-collapsed">RNF-01</span>
+          </button>
+
+          <button class="nav-btn" data-view="trazabilidad" onclick="switchView('trazabilidad')">
+            <span class="nav-left"><span class="nav-icon">🗂️</span><span class="hide-when-collapsed">Trazabilidad, 3FN y Siglas</span></span>
+            <span class="nav-tag hide-when-collapsed">A4</span>
+          </button>
+
+          <button class="nav-btn" data-view="respaldo" onclick="switchView('respaldo')">
+            <span class="nav-left"><span class="nav-icon">🖨️</span><span class="hide-when-collapsed">Respaldo / Defensa (PDF)</span></span>
+            <span class="nav-tag hide-when-collapsed">Guion</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer hide-when-collapsed">
+        <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between;">
+          <span>Modelo 3FN</span>
+          <span class="mono">ACID Sim.</span>
+        </div>
+        <button class="btn-reset" onclick="resetState()">↺ Restaurar Escenario Inicial</button>
+      </div>
+    </aside>
+
+    <!-- =================================================================
+         ÁREA PRINCIPAL
+         ================================================================= -->
+    <main class="main-area">
+      <!-- BARRA SUPERIOR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="hamburger-btn" onclick="toggleSidebar()" title="Mostrar / ocultar menú">☰</button>
+          <div>
+            <div class="topbar-sub" id="topbarSub">P4 / P5 · Recorrido R2</div>
+            <div class="topbar-title">SGIO · CONSTRUMAX (A4)</div>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="db-pill"><span class="db-dot"></span> BD en memoria activa</span>
+          <button class="btn-print" onclick="window.print()">🖨️ Imprimir / Exportar PDF</button>
+        </div>
+      </header>
+
+      <div class="content-wrapper">
+        <!-- Encabezado exclusivo para impresión PDF -->
+        <div class="print-only-header">
+          <h2 style="font-size:18px; color:#0f172a;">SGIO · CONSTRUMAX — Sistema Integrado y Respaldo de Defensa (A4)</h2>
+          <p style="font-size:12px; color:#475569;">Corte de demostración en vivo · Bodega Central · SIS-0320</p>
+        </div>
+
+        <!-- ===============================================================
+             VISTA 1: EXISTENCIAS Y ALERTAS (P4 / P5 · R2)
+             =============================================================== -->
+        <section id="view-existencias" class="view-section active">
+          <div class="grid-4" id="kpiMainRow" style="margin-bottom:16px;"></div>
+
+          <!-- Tarjetas KPI separadas para P003 (RN-05 / DISC-003) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Detalle P003 (Tubo PVC Sanitario 4" x 3m) · Regla RN-05</div>
+                <div class="card-desc">Disponible Comercial = Saldo Lógico − Unidades en Revisión por discrepancia física.</div>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center;" class="no-print">
+                <span class="badge badge-warn" id="discBadgeHeader">DISC-003</span>
+                <button class="btn btn-navy" onclick="openDiscModal()">Revisar / Resolver Discrepancia</button>
+              </div>
+            </div>
+            <div class="grid-3" id="kpiP003Row"></div>
+          </div>
+
+          <!-- Buscador / Filtro de Productos -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Consulta de Existencias por SKU (P4)</div>
+                <div class="card-desc">Prueba buscar <strong>P001</strong>, <strong>P003</strong> o <strong>P099</strong> (estado vacío guiado).</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;" class="no-print">
+                <input type="text" id="skuSearchInput" class="form-control mono" placeholder="Buscar SKU (ej. P001, P003, P099)..." oninput="renderInventory()" style="min-width:240px;" />
+                <button class="btn" onclick="quickFilter('P001')">P001</button>
+                <button class="btn" onclick="quickFilter('P003')">P003</button>
+                <button class="btn btn-danger" onclick="quickFilter('P099')">P099</button>
+                <button class="btn" onclick="quickFilter('')">Limpiar</button>
+              </div>
+            </div>
+            <div id="inventoryContainer"></div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 2: RECEPCIÓN PARCIAL (P3 · CU-03 · R1)
+             =============================================================== -->
+        <section id="view-recepcion" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Recorrido 1 (R1 · P3 · CU-03): Recepción Parcial de OC E02</div>
+                <div class="card-desc">Flujo de 3 pasos con validación de idempotencia (RN-03) y límite de saldo pendiente (RF-05).</div>
+              </div>
+              <span class="badge badge-navy" id="r1OcBadge">OC E02: 30 u. pendientes</span>
+            </div>
+
+            <!-- 4 Botones de Escenario Rápido -->
+            <div class="preset-bar alert-box alert-info" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-content:space-between;">
+              <strong>Escenarios rápidos:</strong>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button class="btn btn-primary" onclick="loadR1Preset('NORMAL')">Normal (18 u. · E03)</button>
+                <button class="btn btn-navy" onclick="loadR1Preset('LIMITE')">Límite (12 u. · E08)</button>
+                <button class="btn btn-danger" onclick="loadR1Preset('EXCESO')">Exceso (35 u.)</button>
+                <button class="btn" onclick="loadR1Preset('DUP')">ID Duplicado (E03)</button>
+              </div>
+            </div>
+
+            <div class="stepper">
+              <span class="step-pill active" id="r1StepPill1">1. Captura</span>
+              <span>→</span>
+              <span class="step-pill" id="r1StepPill2">2. Revisión Previa</span>
+              <span>→</span>
+              <span class="step-pill" id="r1StepPill3">3. Confirmación / Rechazo</span>
+            </div>
+
+            <!-- Paso 1 -->
+            <div id="r1Step1">
+              <div class="grid-3" style="margin-bottom:14px;">
+                <div class="form-group">
+                  <label class="form-label">Orden de Compra</label>
+                  <input type="text" class="form-control mono" value="E02 · P001 (Cemento)" disabled />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">ID de Transacción (Único)</label>
+                  <input type="text" id="r1EventId" class="form-control mono" value="E03" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Cantidad Física Recibida (Bolsas)</label>
+                  <input type="number" id="r1Qty" class="form-control mono" value="18" min="1" />
+                </div>
+              </div>
+              <div id="r1LiveOcSummary" class="alert-box" style="background:var(--slate-50);"></div>
+              <div style="display:flex; justify-content:flex-end;">
+                <button class="btn btn-primary" onclick="goR1Step2()">Validar Reglas y Revisar →</button>
+              </div>
+            </div>
+
+            <!-- Paso 2 -->
+            <div id="r1Step2" style="display:none;">
+              <div id="r1ChecksOutput" style="margin-bottom:14px;"></div>
+              <div style="display:flex; justify-content:space-between; gap:10px;">
+                <button class="btn" onclick="setR1Step(1)">← Volver a Captura</button>
+                <button class="btn btn-emerald" id="r1CommitBtn" onclick="commitR1()">Confirmar Recepción ACID</button>
+              </div>
+            </div>
+
+            <!-- Paso 3 -->
+            <div id="r1Step3" style="display:none;">
+              <div id="r1FinalReceipt" style="margin-bottom:14px;"></div>
+              <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button class="btn" onclick="switchView('existencias')">Ver en Existencias (R2)</button>
+                <button class="btn btn-navy" onclick="setR1Step(1)">Nuevo Movimiento</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Registro en Vivo de Movimientos R1 (Conectado a Kardex)</div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>SKU</th><th>Cant.</th><th>Saldo Ant.</th><th>Saldo Post.</th><th>Estado</th><th>Motivo</th></tr>
+                </thead>
+                <tbody id="r1HistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 3: MOTOR DE REPOSICIÓN (P6)
+             =============================================================== -->
+        <section id="view-reposicion" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Motor de Reposición Inteligente (P6 · RF-12 / RF-13)</div>
+                <div class="card-desc">Posición <strong>P = Disponible + Tránsito − Reservado</strong> | Punto de Pedido <strong>s = d×L + SS</strong> | Nivel Objetivo <strong>S = s + d×R</strong></div>
+              </div>
+            </div>
+
+            <div class="preset-bar alert-box alert-info" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+              <strong>Escenarios obligatorios:</strong>
+              <button class="btn btn-primary" onclick="loadRepoPreset('BASE')">Caso Base</button>
+              <button class="btn btn-navy" onclick="loadRepoPreset('TRANSITO')">Entrada en Tránsito</button>
+              <button class="btn" onclick="loadRepoPreset('LIMITE')">Límite P=s vs P&gt;s</button>
+              <button class="btn btn-danger" onclick="loadRepoPreset('FALTANTE')">Dato Ausente (RF-13/RF-16)</button>
+              <button class="btn btn-emerald" onclick="loadRepoPreset('CTRL97')">Control Rápido P=97</button>
+            </div>
+
+            <div class="grid-2">
+              <div class="grid-2" style="gap:10px;">
+                <div class="form-group">
+                  <label class="form-label">Disponible (u.)</label>
+                  <input type="number" id="repDisp" class="form-control mono" value="15" oninput="calcRepo()" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">En Tránsito (OC)</label>
+                  <input type="number" id="repTrans" class="form-control mono" value="0" oninput="calcRepo()" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Reservado / Comprometido</label>
+                  <input type="number" id="repRes" class="form-control mono" value="0" oninput="calcRepo()" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Demanda Diaria (d)</label>
+                  <input type="number" id="repD" class="form-control mono" value="6" oninput="calcRepo()" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Lead Time (L días)</label>
+                  <input type="number" id="repL" class="form-control mono" value="3" placeholder="Vacío = Bloqueo" oninput="calcRepo()" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Stock Seguridad (SS)</label>
+                  <input type="number" id="repSS" class="form-control mono" value="12" oninput="calcRepo()" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Cobertura (R días)</label>
+                  <input type="number" id="repR" class="form-control mono" value="4" oninput="calcRepo()" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Lote Mínimo / Múltiplo</label>
+                  <div style="display:flex; gap:6px;">
+                    <input type="number" id="repMin" class="form-control mono" value="20" oninput="calcRepo()" style="width:50%;" />
+                    <input type="number" id="repMult" class="form-control mono" value="10" oninput="calcRepo()" style="width:50%;" />
+                  </div>
+                </div>
+              </div>
+              <div id="repoResultPanel"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 4: ASISTENTE OPERATIVO (P7 · RF-16)
+             =============================================================== -->
+        <section id="view-asistente" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Asistente Operativo SGIO (P7 · RF-14 a RF-16)</div>
+                <div class="card-desc">Responde con el estado real en memoria. Rechaza inventar estimaciones ante datos no registrados (RF-16).</div>
+              </div>
+              <span class="badge badge-ok">Cero Alucinación</span>
+            </div>
+
+            <div class="preset-bar" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+              <button class="btn" onclick="sendChat('¿Cuál es el estado de P001 y OC E02?')">Consultar P001 y OC E02</button>
+              <button class="btn" onclick="sendChat('¿Hay 15 tubos disponibles de P003?')">¿Hay 15 tubos de P003?</button>
+              <button class="btn" onclick="sendChat('Explícame el bloqueo RN-05 de DISC-003')">Bloqueo RN-05 / DISC-003</button>
+              <button class="btn btn-danger" onclick="sendChat('¿Cuál será el precio del cemento en julio 2027?')">Dato no registrado (RF-16)</button>
+            </div>
+
+            <div class="chat-box" id="chatBox">
+              <div class="msg msg-bot">
+                <strong>Asistente SGIO:</strong> Hola, consulto en vivo la base en memoria de CONSTRUMAX (P001, P003, OC E02, DISC-003 y reglas RN-01 a RN-05). Si preguntas por un dato que no existe en el sistema, te lo indicaré explícitamente (<strong>RF-16</strong>).
+              </div>
+            </div>
+
+            <form class="chat-form" onsubmit="handleChatForm(event)" style="display:flex; gap:8px;">
+              <input type="text" id="chatInput" class="form-control" placeholder="Escribe tu consulta operativa..." style="flex:1;" />
+              <button type="submit" class="btn btn-primary">Consultar</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 5: BITÁCORA KARDEX (RNF-01)
+             =============================================================== -->
+        <section id="view-kardex" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Bitácora Kardex Inmutable (RNF-01)</div>
+                <div class="card-desc">Eventos precargados E01–E07 y nuevos movimientos registrados en R1 o P4.</div>
+              </div>
+              <span class="badge badge-navy" id="kardexCount">7 eventos</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>Fecha / Hora</th><th>SKU</th><th>Operación</th><th class="text-right">Cant.</th><th class="text-right">Ant.</th><th class="text-right">Post.</th><th>Decisión</th><th>Regla / Motivo</th></tr>
+                </thead>
+                <tbody id="kardexBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 6: TRAZABILIDAD, 3FN Y NOMENCLATURAS
+             =============================================================== -->
+        <section id="view-trazabilidad" class="view-section">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Normalización (1FN → 2FN → 3FN) y Decisiones Físicas</div></div>
+              <ul style="font-size:12.5px; padding-left:18px; display:flex; flex-direction:column; gap:8px;">
+                <li><strong>1FN:</strong> Separación de cabecera <code>orden_compra</code> y detalle <code>linea_orden_compra</code> (valores atómicos, sin grupos repetidos).</li>
+                <li><strong>2FN:</strong> Dependencia funcional total respecto a la PK compuesta <code>(id_oc, num_linea)</code>. El <code>precio_pactado</code> queda como hecho histórico de la línea.</li>
+                <li><strong>3FN:</strong> Eliminación de dependencias transitivas; <code>categoria</code> y <code>conversion_unidad</code> viven en tablas propias.</li>
+                <li><strong>Tipos Físicos:</strong> Uso de <code>NUMERIC(12,3)</code> para evitar errores de punto flotante en cantidades y factores de conversión.</li>
+                <li><strong>Índice Compuesto:</strong> <code>IDX_MOV_OC_LINEA (id_oc, num_linea, sku)</code> para acelerar el cálculo de saldos recibidos y pendientes.</li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">Diccionario Rápido de Nomenclaturas</div></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Sigla</th><th>Significado</th></tr></thead>
+                  <tbody>
+                    <tr><td class="mono"><strong>P1–P7</strong></td><td>Productos, Proveedores, Movimientos, Existencias, Alertas, Reposición, Asistente.</td></tr>
+                    <tr><td class="mono"><strong>RF-01–RF-16</strong></td><td>Requisitos Funcionales (incl. RF-16 cero alucinación).</td></tr>
+                    <tr><td class="mono"><strong>RNF-01–RNF-03</strong></td><td>Requisitos No Funcionales (RNF-01 Kardex inmutable).</td></tr>
+                    <tr><td class="mono"><strong>RN-01–RN-05</strong></td><td>Reglas de Negocio (RN-03 Idempotencia, RN-05 Bloqueo discrepancia).</td></tr>
+                    <tr><td class="mono"><strong>CU / PR / ACT</strong></td><td>Casos de Uso, Casos de Prueba, Diagramas de Actividad.</td></tr>
+                    <tr><td class="mono"><strong>H-01–H-04 / N-01–N-03</strong></td><td>Hallazgos documentados y Necesidades operativas (A2).</td></tr>
+                    <tr><td class="mono"><strong>I-01–I-03 / OB / CD / Q1–Q5</strong></td><td>Entrevistas, Observación, Revisión Documental y Cuestionario Piloto.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 7: RESPALDO / DEFENSA (PDF)
+             =============================================================== -->
+        <section id="view-respaldo" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Resumen Ejecutivo en Vivo (Respaldo de Defensa A4)</div>
+                <div class="card-desc">Instantánea actual sincronizada con R1, R2 y P6, lista para imprimir o guardar como PDF.</div>
+              </div>
+              <button class="btn btn-primary no-print" onclick="window.print()">🖨️ Imprimir / Guardar esta vista como PDF</button>
+            </div>
+            <div class="grid-4" id="backupLiveKpis"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Tabla Resumen de Escenarios Verificados (R1, R2, P6)</div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Módulo</th><th>Escenario</th><th>Regla</th><th>Resultado Esperado</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>R1 (P3)</strong></td><td>Normal (18 u. · E03)</td><td>RF-05 / RN-01</td><td>P001: 8 → 26 u.; OC E02 pendiente: 30 → 12 u. (Parcial).</td></tr>
+                  <tr><td><strong>R1 (P3)</strong></td><td>Límite (12 u. · E08)</td><td>RF-05</td><td>Completa saldo exacto pendiente de OC E02 (0 u. · Cerrada).</td></tr>
+                  <tr><td><strong>R1 (P3)</strong></td><td>Exceso (35 u.) / Dup (E03)</td><td>RN-03</td><td>Rechazo íntegro sin alterar saldo lógico.</td></tr>
+                  <tr><td><strong>R2 (P4)</strong></td><td>Consulta P003 / P099</td><td>RN-05</td><td>P003: 16 lógico, 3 en revisión (DISC-003), 13 disp.; P099: estado vacío guiado.</td></tr>
+                  <tr><td><strong>P6</strong></td><td>5 Escenarios (inc. P=97)</td><td>RF-12 / RF-13</td><td>Cálculo P, s, S, redondeo por múltiplo y bloqueo por dato faltante.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Guion Rápido de Exposición (5 Bloques Desplegables)</div></div>
+            <details class="script-block" open>
+              <summary><span>1. Apertura y Alcance (P1–P7)</span><span>~1 min</span></summary>
+              <div class="script-body">Presentar el mapa de los siete procesos de CONSTRUMAX (maestros, operación y soporte inteligente) y destacar que los dos recorridos principales (R1 Recepción Parcial y R2 Existencias/Discrepancias) están conectados en tiempo real a una BD en memoria.</div>
+            </details>
+            <details class="script-block">
+              <summary><span>2. Demo en Vivo R1: Recepción Parcial (E03) e Idempotencia</span><span>~2 min</span></summary>
+              <div class="script-body">Ejecutar primero <strong>Normal (18 u. · E03)</strong> para mostrar cómo P001 pasa de 8 a 26 y la OC E02 queda con 12 pendientes. Luego pulsar <strong>ID Duplicado (E03)</strong> para demostrar el bloqueo por RN-03.</div>
+            </details>
+            <details class="script-block">
+              <summary><span>3. Demo en Vivo R2: Discrepancia DISC-003 y Estado Vacío P099</span><span>~1.5 min</span></summary>
+              <div class="script-body">Mostrar las tarjetas separadas de <strong>P003</strong> (16 lógico, 3 en revisión, 13 disponible comercial por RN-05). Probar la búsqueda de <strong>P099</strong> para evidenciar el estado vacío guiado y cambiar el rol a <em>Supervisor Administración</em> para autorizar el ajuste.</div>
+            </details>
+            <details class="script-block">
+              <summary><span>4. Motor de Reposición (P6) y Asistente (P7 · RF-16)</span><span>~1.5 min</span></summary>
+              <div class="script-body">Cargar el <strong>Caso Base</strong>, el <strong>Control Rápido P=97</strong> y el escenario de <strong>Dato Ausente</strong> (bloqueo RF-13). En el Asistente, preguntar por un precio futuro para demostrar que no inventa datos (RF-16).</div>
+            </details>
+            <details class="script-block">
+              <summary><span>5. Cierre Técnico: 3FN, Decisiones Físicas y Kardex</span><span>~1 min</span></summary>
+              <div class="script-body">Cerrar mostrando la Bitácora Kardex inmutable (RNF-01) y la pestaña de Trazabilidad explicando 1FN → 3FN, <code>NUMERIC(12,3)</code> y el índice compuesto <code>IDX_MOV_OC_LINEA</code>.</div>
+            </details>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL DE DISCREPANCIA (DISC-003) -->
+  <div class="modal-backdrop" id="discModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong>Resolución de Discrepancia · DISC-003 (P003)</strong>
+        <button class="btn" style="padding:2px 8px; background:transparent; color:#fff; border-color:#475569;" onclick="closeDiscModal()">✕</button>
+      </div>
+      <div class="modal-body" id="discModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================
+       LÓGICA DE LA APLICACIÓN (BD EN MEMORIA + INTERACTIVIDAD)
+       =================================================================== -->
+  <script>
+    const INITIAL_STATE = {
+      role: 'ALMACEN',
+      p001Logical: 8,
+      p001PP: 15,
+      ocE02Ordered: 30,
+      ocE02Received: 0,
+      p003Logical: 16,
+      p003InReview: 3,
+      p003PP: 18,
+      discStatus: 'EN_REVISION',
+      processedIds: ['E01', 'E02', 'E04', 'E05', 'E06', 'E07'],
+      kardex: [
+        { id: 'E01', date: '2026-12-01 08:45', sku: 'P001', op: 'Salida', qty: 12, prev: 20, post: 8, dec: 'ACEPTADA', reason: 'Saldo suficiente (20>=12). Activa alerta stock bajo (8<=15).' },
+        { id: 'E02', date: '2026-12-01 09:30', sku: 'P001', op: 'Orden Compra', qty: 30, prev: 8, post: 8, dec: 'REGISTRADA', reason: 'RN-01: OC en tránsito no suma stock físico.' },
+        { id: 'E04', date: '2026-12-01 11:10', sku: 'P002', op: 'Salida', qty: 15, prev: 12, post: 12, dec: 'RECHAZADA', reason: 'RN-02: Stock insuficiente (12<15).' },
+        { id: 'E05', date: '2026-12-01 14:20', sku: 'P003', op: 'Salida', qty: 14, prev: 30, post: 16, dec: 'ACEPTADA', reason: 'Saldo suficiente (30>=14). Activa alerta (16<=18).' },
+        { id: 'E05-DUP', date: '2026-12-01 14:21', sku: 'P003', op: 'Reenvío E05', qty: 14, prev: 16, post: 16, dec: 'RECHAZADA', reason: 'RN-03: ID E05 duplicado bloqueado por idempotencia.' },
+        { id: 'E06', date: '2026-12-04 16:30', sku: 'P003', op: 'Conteo Físico', qty: 13, prev: 16, post: 16, dec: 'DISCREPANCIA (-3)', reason: 'RN-05: Abre DISC-003 y bloquea 3 u.' },
+        { id: 'E07', date: '2026-12-05 09:10', sku: 'P001', op: 'Consulta', qty: 0, prev: 8, post: 8, dec: 'REGISTRADA', reason: 'Verificación de alerta activa antes de recepción.' }
+      ],
+      r1Log: []
+    };
+
+    let state = JSON.parse(JSON.stringify(INITIAL_STATE));
+
+    function showToast(msg, type = 'ok') {
+      const wrap = document.getElementById('toastWrap');
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3500);
+    }
+
+    function toggleSidebar() {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (window.innerWidth <= 820) {
+        sb.classList.toggle('mobile-open');
+        bd.classList.toggle('open');
+      } else {
+        sb.classList.toggle('collapsed');
+      }
+    }
+
+    function closeMobileSidebar() {
+      document.getElementById('sidebar').classList.remove('mobile-open');
+      document.getElementById('sidebarBackdrop').classList.remove('open');
+    }
+
+    function switchView(viewId) {
+      document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
+      document.getElementById(`view-${viewId}`).classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-view') === viewId);
+      });
+      const labels = {
+        existencias: 'P4 / P5 · Recorrido R2',
+        recepcion: 'P3 · CU-03 · Recorrido R1',
+        reposicion: 'P6 · Motor de Reposición',
+        asistente: 'P7 · Asistente Operativo (RF-16)',
+        kardex: 'RNF-01 · Bitácora Kardex Inmutable',
+        trazabilidad: 'A4 · 3FN, Decisiones Físicas y Siglas',
+        respaldo: 'Defensa A4 · Vista Ejecutiva PDF'
+      };
+      document.getElementById('topbarSub').textContent = labels[viewId] || 'SGIO · CONSTRUMAX';
+      closeMobileSidebar();
+      refreshAll();
+    }
+
+    function changeRole(role) {
+      state.role = role;
+      showToast(`Rol activo cambiado a: ${role}`, 'info');
+    }
+
+    function resetState() {
+      state = JSON.parse(JSON.stringify(INITIAL_STATE));
+      document.getElementById('roleSelect').value = state.role;
+      setR1Step(1);
+      loadR1Preset('NORMAL');
+      refreshAll();
+      showToast('Escenario restaurado al estado inicial.', 'ok');
+    }
+
+    /* VISTA 1: EXISTENCIAS Y ALERTAS */
+    function renderKPIs() {
+      const pending = state.ocE02Ordered - state.ocE02Received;
+      const p003Disp = Math.max(0, state.p003Logical - state.p003InReview);
+      const p001Alert = state.p001Logical <= state.p001PP;
+
+      document.getElementById('kpiMainRow').innerHTML = `
+        <div class="kpi-card ${p001Alert ? 'highlight-orange' : ''}">
+          <div class="kpi-label">Saldo Lógico P001</div>
+          <div class="kpi-val">${state.p001Logical} u.</div>
+          <div class="kpi-note">${p001Alert ? 'Alerta activa (≤ PP 15)' : 'Normal (> PP 15)'}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pendiente OC E02</div>
+          <div class="kpi-val">${pending} u.</div>
+          <div class="kpi-note">${pending === 0 ? 'Estado: CERRADA' : (state.ocE02Received > 0 ? 'Estado: PARCIAL' : 'Estado: EMITIDA')}</div>
+        </div>
+        <div class="kpi-card highlight-amber">
+          <div class="kpi-label">Disponible Comercial P003</div>
+          <div class="kpi-val">${p003Disp} u.</div>
+          <div class="kpi-note">${state.p003Logical} lógico − ${state.p003InReview} en revisión</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Eventos en Kardex</div>
+          <div class="kpi-val">${state.kardex.length}</div>
+          <div class="kpi-note">RNF-01 · Trazabilidad inmutable</div>
+        </div>
+      `;
+
+      document.getElementById('kpiP003Row').innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">P003 · Saldo Lógico</div>
+          <div class="kpi-val">${state.p003Logical} u.</div>
+          <div class="kpi-note">Registrado en Kardex</div>
+        </div>
+        <div class="kpi-card ${state.p003InReview > 0 ? 'highlight-amber' : ''}">
+          <div class="kpi-label">P003 · En Revisión <span class="badge badge-warn">DISC-003</span></div>
+          <div class="kpi-val">${state.p003InReview} u.</div>
+          <div class="kpi-note">${state.discStatus === 'EN_REVISION' ? 'Bloqueado por RN-05' : 'Ajuste autorizado por Admin'}</div>
+        </div>
+        <div class="kpi-card highlight-orange">
+          <div class="kpi-label">P003 · Disponible Comercial</div>
+          <div class="kpi-val">${p003Disp} u.</div>
+          <div class="kpi-note">Apto para venta / despacho</div>
+        </div>
+      `;
+      document.getElementById('discBadgeHeader').textContent = state.discStatus === 'EN_REVISION' ? 'DISC-003 · EN REVISIÓN' : 'DISC-003 · AJUSTADA';
+
+      document.getElementById('backupLiveKpis').innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">P001 Saldo</div><div class="kpi-val">${state.p001Logical} u.</div></div>
+        <div class="kpi-card"><div class="kpi-label">OC E02 Pendiente</div><div class="kpi-val">${pending} u.</div></div>
+        <div class="kpi-card"><div class="kpi-label">P003 Disp. Com.</div><div class="kpi-val">${p003Disp} u.</div></div>
+        <div class="kpi-card"><div class="kpi-label">DISC-003</div><div class="kpi-val" style="font-size:18px;">${state.discStatus}</div></div>
+      `;
+    }
+
+    function quickFilter(sku) {
+      document.getElementById('skuSearchInput').value = sku;
+      renderInventory();
+    }
+
+    function renderInventory() {
+      const q = (document.getElementById('skuSearchInput').value || '').trim().toUpperCase();
+      const pending = state.ocE02Ordered - state.ocE02Received;
+      const p003Disp = Math.max(0, state.p003Logical - state.p003InReview);
+      const products = [
+        { sku: 'P001', name: 'Cemento Portland Tipo I (42.5 kg)', log: state.p001Logical, rev: 0, disp: state.p001Logical, trans: pending, pp: state.p001PP },
+        { sku: 'P003', name: 'Tubo PVC Sanitario 4" x 3m', log: state.p003Logical, rev: state.p003InReview, disp: p003Disp, trans: 0, pp: state.p003PP }
+      ];
+      const filtered = products.filter(p => !q || p.sku.includes(q) || p.name.toUpperCase().includes(q));
+      const container = document.getElementById('inventoryContainer');
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <h3>No se encontraron existencias para "${q}"</h3>
+            <p>El código consultado no tiene movimientos ni saldo registrado en Bodega Central (ej. <strong>P099</strong>). Verifica el SKU o limpia el filtro para volver a la vista completa.</p>
+            <button class="btn btn-primary" onclick="quickFilter('')">Limpiar filtros</button>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>SKU</th><th>Producto</th><th class="text-right">Saldo Lógico</th><th class="text-right">En Revisión</th><th class="text-right">Disp. Comercial</th><th class="text-right">En Tránsito</th><th class="text-right">PP (s)</th><th>Estado</th></tr>
+            </thead>
+            <tbody>
+              ${filtered.map(p => `
+                <tr>
+                  <td class="mono"><strong>${p.sku}</strong></td>
+                  <td>${p.name}</td>
+                  <td class="text-right mono">${p.log}</td>
+                  <td class="text-right mono">${p.rev}</td>
+                  <td class="text-right mono"><strong>${p.disp}</strong></td>
+                  <td class="text-right mono">${p.trans}</td>
+                  <td class="text-right mono">${p.pp}</td>
+                  <td>${p.rev > 0 ? '<span class="badge badge-warn">DISC-003</span> ' : ''}${p.disp <= p.pp ? '<span class="badge badge-err">Stock Bajo</span>' : '<span class="badge badge-ok">Normal</span>'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function openDiscModal() {
+      const body = document.getElementById('discModalBody');
+      if (state.discStatus !== 'EN_REVISION') {
+        body.innerHTML = `<div class="alert-box alert-ok">La discrepancia <strong>DISC-003</strong> ya fue autorizada y liquidada por Supervisor Administración.</div>`;
+      } else {
+        body.innerHTML = `
+          <div class="alert-box alert-warn">
+            <strong>DISC-003 (P003 - Tubo PVC):</strong> Saldo lógico = <strong>${state.p003Logical}</strong>, Conteo físico E06 = <strong>13</strong>, Diferencia = <strong>-3 u.</strong> (bloqueadas por RN-05).
+          </div>
+          <p style="font-size:12.5px;">Rol actual: <strong class="mono">${state.role}</strong>. Solo <strong>ADMIN (Supervisor Administración)</strong> puede autorizar el ajuste definitivo.</p>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn" onclick="closeDiscModal()">Cerrar</button>
+            <button class="btn btn-navy" onclick="resolveDisc()">Autorizar Ajuste (-3 u.)</button>
+          </div>
+        `;
+      }
+      document.getElementById('discModal').classList.add('open');
+    }
+
+    function closeDiscModal() { document.getElementById('discModal').classList.remove('open'); }
+
+    function resolveDisc() {
+      if (state.role !== 'ADMIN') {
+        showToast('Acceso denegado: cambia el rol a Supervisor Administración.', 'err');
+        return;
+      }
+      const prev = state.p003Logical;
+      state.p003Logical = 13;
+      state.p003InReview = 0;
+      state.discStatus = 'AJUSTADA';
+      state.kardex.unshift({
+        id: 'AJ-DISC-003',
+        date: '2026-12-18 11:30',
+        sku: 'P003',
+        op: 'Ajuste Admin',
+        qty: -3,
+        prev,
+        post: 13,
+        dec: 'AUTORIZADO',
+        reason: 'Liquidación de DISC-003 firmada por Supervisor Administración.'
+      });
+      closeDiscModal();
+      refreshAll();
+      showToast('DISC-003 ajustada correctamente. Nuevo saldo P003: 13 u.', 'ok');
+    }
+
+    /* VISTA 2: RECEPCIÓN PARCIAL (R1) */
+    function renderR1Summary() {
+      const pending = state.ocE02Ordered - state.ocE02Received;
+      document.getElementById('r1OcBadge').textContent = `OC E02: ${pending} u. pendientes`;
+      document.getElementById('r1LiveOcSummary').innerHTML = `
+        <strong>Estado actual:</strong> P001 saldo lógico = <span class="mono">${state.p001Logical}</span> bolsas |
+        OC E02 ordenada = <span class="mono">${state.ocE02Ordered}</span> | Recibida = <span class="mono">${state.ocE02Received}</span> |
+        Pendiente = <span class="mono"><strong>${pending}</strong></span> bolsas.
+      `;
+      const tbody = document.getElementById('r1HistoryBody');
+      if (state.r1Log.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#64748b;">Aún no se ejecutaron movimientos en esta sesión. Prueba un escenario rápido arriba.</td></tr>`;
+      } else {
+        tbody.innerHTML = state.r1Log.map(r => `
+          <tr>
+            <td class="mono"><strong>${r.id}</strong></td>
+            <td class="mono">${r.sku}</td>
+            <td class="mono">${r.qty}</td>
+            <td class="mono">${r.prev}</td>
+            <td class="mono">${r.post}</td>
+            <td><span class="badge ${r.ok ? 'badge-ok' : 'badge-err'}">${r.dec}</span></td>
+            <td>${r.reason}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function setR1Step(n) {
+      [1,2,3].forEach(i => {
+        document.getElementById(`r1Step${i}`).style.display = i === n ? 'block' : 'none';
+        const pill = document.getElementById(`r1StepPill${i}`);
+        pill.className = 'step-pill' + (i === n ? ' active' : (i < n ? ' done' : ''));
+      });
+    }
+
+    function loadR1Preset(type) {
+      setR1Step(1);
+      if (type === 'NORMAL') { document.getElementById('r1EventId').value = 'E03'; document.getElementById('r1Qty').value = 18; }
+      if (type === 'LIMITE') { document.getElementById('r1EventId').value = 'E08'; document.getElementById('r1Qty').value = 12; }
+      if (type === 'EXCESO') { document.getElementById('r1EventId').value = 'E09_EXC'; document.getElementById('r1Qty').value = 35; }
+      if (type === 'DUP') { document.getElementById('r1EventId').value = 'E03'; document.getElementById('r1Qty').value = 18; }
+      showToast(`Escenario "${type}" precargado. Pulsa "Validar Reglas y Revisar".`, 'info');
+    }
+
+    function goR1Step2() {
+      const id = document.getElementById('r1EventId').value.trim().toUpperCase();
+      const qty = parseFloat(document.getElementById('r1Qty').value) || 0;
+      const pending = state.ocE02Ordered - state.ocE02Received;
+      const idUnique = id.length > 0 && !state.processedIds.includes(id);
+      const validQty = qty > 0 && qty <= pending;
+
+      document.getElementById('r1ChecksOutput').innerHTML = `
+        <div class="alert-box ${idUnique ? 'alert-ok' : 'alert-err'}">
+          <strong>1. Idempotencia (RN-03):</strong> ID <code>${id}</code> — ${idUnique ? 'VÁLIDO (Nuevo)' : 'RECHAZADO (ID ya procesado)'}.
+        </div>
+        <div class="alert-box ${validQty ? 'alert-ok' : 'alert-err'}">
+          <strong>2. Límite Pendiente OC E02 (RF-05):</strong> Cantidad <code>${qty}</code> ≤ Pendiente <code>${pending}</code> — ${validQty ? 'VÁLIDO' : 'RECHAZADO (Supera pendiente)'}.
+        </div>
+      `;
+      const btn = document.getElementById('r1CommitBtn');
+      btn.disabled = !(idUnique && validQty);
+      if (!(idUnique && validQty)) {
+        state.r1Log.unshift({ id, sku: 'P001', qty, prev: state.p001Logical, post: state.p001Logical, ok: false, dec: 'RECHAZADA', reason: !idUnique ? 'RN-03: ID duplicado' : 'RF-05: Excede pendiente OC' });
+        renderR1Summary();
+        showToast('Validación rechazada: no se alteró el inventario.', 'err');
+      }
+      setR1Step(2);
+    }
+
+    function commitR1() {
+      const id = document.getElementById('r1EventId').value.trim().toUpperCase();
+      const qty = parseFloat(document.getElementById('r1Qty').value) || 0;
+      const prev = state.p001Logical;
+      state.p001Logical += qty;
+      state.ocE02Received += qty;
+      state.processedIds.push(id);
+      const pending = state.ocE02Ordered - state.ocE02Received;
+      const dec = pending === 0 ? 'ACEPTADA (Total)' : 'ACEPTADA (Parcial)';
+      const reason = pending === 0 ? 'OC E02 completada y cerrada.' : `Quedan ${pending} u. pendientes en OC E02.`;
+
+      state.r1Log.unshift({ id, sku: 'P001', qty, prev, post: state.p001Logical, ok: true, dec, reason });
+      state.kardex.unshift({ id, date: '2026-12-18 11:32', sku: 'P001', op: 'Recepción E02', qty, prev, post: state.p001Logical, dec, reason });
+
+      document.getElementById('r1FinalReceipt').innerHTML = `
+        <div class="alert-box alert-ok">
+          <strong>✅ Transacción Confirmada (${id}):</strong> Saldo P001 actualizado de <strong>${prev} → ${state.p001Logical}</strong> bolsas.
+          Pendiente OC E02: <strong>${pending} u.</strong> (${pending === 0 ? 'CERRADA' : 'PARCIAL'}).
+        </div>
+      `;
+      setR1Step(3);
+      refreshAll();
+      showToast(`Recepción ${id} confirmada. P001 = ${state.p001Logical} u.`, 'ok');
+    }
+
+    /* VISTA 3: MOTOR DE REPOSICIÓN (P6) */
+    function loadRepoPreset(p) {
+      const map = {
+        BASE:     { d: 6, l: 3, ss: 12, r: 4, disp: 15, tr: 0, res: 0, min: 20, mult: 10 },
+        TRANSITO: { d: 6, l: 3, ss: 12, r: 4, disp: 8,  tr: 20, res: 0, min: 20, mult: 10 },
+        LIMITE:   { d: 6, l: 3, ss: 12, r: 4, disp: 30, tr: 0, res: 0, min: 20, mult: 10 },
+        FALTANTE: { d: 6, l: '', ss: 12, r: 4, disp: 10, tr: 0, res: 0, min: 20, mult: 10 },
+        CTRL97:   { d: 6, l: 3, ss: 12, r: 4, disp: 40, tr: 65, res: 8, min: 20, mult: 10 }
+      };
+      const v = map[p];
+      document.getElementById('repDisp').value = v.disp;
+      document.getElementById('repTrans').value = v.tr;
+      document.getElementById('repRes').value = v.res;
+      document.getElementById('repD').value = v.d;
+      document.getElementById('repL').value = v.l;
+      document.getElementById('repSS').value = v.ss;
+      document.getElementById('repR').value = v.r;
+      document.getElementById('repMin').value = v.min;
+      document.getElementById('repMult').value = v.mult;
+      calcRepo();
+    }
+
+    function calcRepo() {
+      const disp = parseFloat(document.getElementById('repDisp').value) || 0;
+      const tr = parseFloat(document.getElementById('repTrans').value) || 0;
+      const res = parseFloat(document.getElementById('repRes').value) || 0;
+      const d = parseFloat(document.getElementById('repD').value);
+      const lRaw = document.getElementById('repL').value;
+      const l = lRaw === '' ? NaN : parseFloat(lRaw);
+      const ss = parseFloat(document.getElementById('repSS').value) || 0;
+      const r = parseFloat(document.getElementById('repR').value) || 0;
+      const minLote = parseFloat(document.getElementById('repMin').value) || 1;
+      const mult = parseFloat(document.getElementById('repMult').value) || 1;
+
+      const panel = document.getElementById('repoResultPanel');
+      if (isNaN(l) || l <= 0 || isNaN(d) || d <= 0) {
+        panel.innerHTML = `<div class="alert-box alert-err"><strong>BLOQUEO RF-13 / RF-16:</strong> Dato crítico ausente (Lead Time <code>L</code> o Demanda <code>d</code>). El motor no calcula con valores inventados.</div>`;
+        return;
+      }
+
+      const P = disp + tr - res;
+      const s = d * l + ss;
+      const S = s + d * r;
+      const pedir = P <= s;
+      const brecha = pedir ? Math.max(0, S - P) : 0;
+      const sugerido = pedir ? Math.ceil(Math.max(brecha, minLote) / mult) * mult : 0;
+
+      panel.innerHTML = `
+        <div class="alert-box ${pedir ? 'alert-warn' : 'alert-ok'}">
+          <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+            <strong>${pedir ? 'SUGERIR COMPRA' : 'NO SUGERIR (Posición Suficiente)'}</strong>
+            <span class="mono">P (${P}) ${pedir ? '≤' : '>'} s (${s})</span>
+          </div>
+          <div style="font-size:22px; font-weight:800; font-family:var(--font-mono); margin-bottom:6px;">Q = ${sugerido} u.</div>
+          <div style="font-size:12px;">
+            Posición <strong>P = ${P}</strong> (${disp} + ${tr} − ${res}) |
+            Punto Pedido <strong>s = ${s}</strong> |
+            Nivel Objetivo <strong>S = ${S}</strong> |
+            Brecha = <strong>${brecha}</strong>
+          </div>
+        </div>
+      `;
+    }
+
+    /* VISTA 4: ASISTENTE OPERATIVO (P7 · RF-16) */
+    function handleChatForm(e) {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      sendChat(text);
+    }
+
+    function sendChat(text) {
+      const box = document.getElementById('chatBox');
+      box.innerHTML += `<div class="msg msg-user">${text}</div>`;
+      const q = text.toLowerCase();
+      let ans = '';
+
+      if (q.includes('p003') || q.includes('tubo') || q.includes('disc-003') || q.includes('rn-05')) {
+        const p003Disp = Math.max(0, state.p003Logical - state.p003InReview);
+        ans = `<strong>P003 (Tubo PVC):</strong> Saldo lógico = <strong>${state.p003Logical} u.</strong>, En revisión = <strong>${state.p003InReview} u.</strong> (<code>DISC-003</code>, estado <code>${state.discStatus}</code>), Disponible Comercial = <strong>${p003Disp} u.</strong> por regla <code>RN-05</code>.`;
+      } else if (q.includes('p001') || q.includes('e02')) {
+        const pending = state.ocE02Ordered - state.ocE02Received;
+        ans = `<strong>P001 (Cemento):</strong> Saldo lógico actual = <strong>${state.p001Logical} bolsas</strong>. OC <code>E02</code> tiene <strong>${pending} bolsas pendientes</strong> de entrega (regla <code>RN-01</code>: no disponibles hasta su recepción).`;
+      } else {
+        ans = `<strong>Dato no registrado (RF-16):</strong> Esa información no consta en la base en memoria de SGIO CONSTRUMAX. No se emiten estimaciones ni proyecciones externas.`;
+      }
+
+      setTimeout(() => {
+        box.innerHTML += `<div class="msg msg-bot"><strong>Asistente SGIO:</strong> ${ans}</div>`;
+        box.scrollTop = box.scrollHeight;
+      }, 150);
+    }
+
+    /* VISTA 5: KARDEX */
+    function renderKardex() {
+      document.getElementById('kardexCount').textContent = `${state.kardex.length} eventos`;
+      document.getElementById('kardexBody').innerHTML = state.kardex.map(k => `
+        <tr>
+          <td class="mono"><strong>${k.id}</strong></td>
+          <td class="mono">${k.date}</td>
+          <td class="mono">${k.sku}</td>
+          <td>${k.op}</td>
+          <td class="text-right mono">${k.qty}</td>
+          <td class="text-right mono">${k.prev}</td>
+          <td class="text-right mono"><strong>${k.post}</strong></td>
+          <td><span class="badge ${k.dec.includes('RECHAZADA') ? 'badge-err' : (k.dec.includes('DISC') ? 'badge-warn' : 'badge-ok')}">${k.dec}</span></td>
+          <td>${k.reason}</td>
+        </tr>
+      `).join('');
+    }
+
+    function refreshAll() {
+      renderKPIs();
+      renderInventory();
+      renderR1Summary();
+      calcRepo();
+      renderKardex();
+    }
+
+    window.addEventListener('DOMContentLoaded', refreshAll);
+  </script>
+</body>
+</html>

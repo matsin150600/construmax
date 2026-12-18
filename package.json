@@ -1,0 +1,31 @@
+{
+  "name": "construmax",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CONSTRUMAX · Plataforma de inventario, abastecimiento y reposición",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev -w @construmax/api",
+    "dev:web": "npm run dev -w @construmax/web",
+    "build": "npm run build -w @construmax/api && npm run build -w @construmax/web",
+    "start:api": "npm run start -w @construmax/api",
+    "start:web": "npm run start -w @construmax/web",
+    "typecheck": "npm run typecheck -w @construmax/domain && npm run typecheck -w @construmax/api && npm run typecheck -w @construmax/web",
+    "test": "npm run test -w @construmax/domain && npm run test -w @construmax/web && npm run test -w @construmax/api",
+    "test:unit": "npm run test:unit -w @construmax/domain && npm run test -w @construmax/web && npm run test:unit -w @construmax/api",
+    "test:integration": "npm run test:integration -w @construmax/api",
+    "db:migrate": "npm run db:migrate -w @construmax/api",
+    "db:seed": "npm run db:seed -w @construmax/api",
+    "db:reset": "npm run db:reset -w @construmax/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
