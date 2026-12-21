@@ -1,0 +1,23 @@
+[Unit]
+Description=CONSTRUMAX API (Express + PostgreSQL)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=construmax
+Group=construmax
+WorkingDirectory=/opt/construmax
+EnvironmentFile=/opt/construmax/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /opt/construmax/apps/api/dist/server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

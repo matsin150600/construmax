@@ -71,6 +71,10 @@ export interface OrdenCompra {
   emitidaPor: string;
   observacion: string | null;
   lineas: LineaOrdenCompra[];
+  /** Identificador idempotente opcional con el que se emitió la orden. */
+  idMovOrigen?: string | null;
+  /** `true` cuando la respuesta corresponde a un reintento de emisión ya registrado. */
+  replay?: boolean;
 }
 
 export interface Proveedor {
@@ -80,6 +84,8 @@ export interface Proveedor {
 }
 
 export interface NuevaOrdenCompraInput {
+  /** Identificador idempotente opcional: reenviar la misma emisión devuelve la orden original. */
+  idMov?: string;
   idProveedor: number;
   observacion?: string;
   lineas: Array<{ sku: string; cantidad: number; precioUnitario: number }>;
@@ -250,6 +256,8 @@ export interface RespuestaAsistente {
   respuesta: string;
   tipo: 'CONSULTA' | 'DATOS_NO_REGISTRADOS' | 'AYUDA';
   sugerencias: string[];
+  /** Indica si la redacción final provino de la capa de IA opcional. */
+  origen?: 'DETERMINISTA' | 'IA';
 }
 
 /* ───────────────────────────── Auditoría ────────────────────────── */

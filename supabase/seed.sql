@@ -12,8 +12,6 @@
 --   admin@construmax.pe   / Admin#2026
 -- =============================================================================
 
-BEGIN;
-
 -- La bitácora y el kardex son append-only. Para reiniciar un entorno de
 -- desarrollo se desactivan sus triggers de protección solo dentro de esta
 -- transacción y se vuelven a activar inmediatamente después del TRUNCATE.
@@ -21,10 +19,10 @@ ALTER TABLE eventos_auditoria  DISABLE TRIGGER USER;
 ALTER TABLE movimientos_kardex DISABLE TRIGGER USER;
 
 TRUNCATE TABLE
-  eventos_auditoria, alertas_stock, discrepancias, movimientos_kardex,
-  parametros_reposicion, saldos_inventario, lineas_orden_compra,
-  ordenes_compra, usuarios, ubicaciones, productos, proveedores,
-  unidades_medida, categorias
+  eventos_auditoria, alertas_stock, discrepancias, movimientos_resultados,
+  movimientos_kardex, parametros_reposicion, saldos_inventario,
+  lineas_orden_compra, ordenes_compra, usuarios, ubicaciones, productos,
+  proveedores, unidades_medida, categorias
 RESTART IDENTITY CASCADE;
 
 ALTER TABLE eventos_auditoria  ENABLE TRIGGER USER;
@@ -203,5 +201,3 @@ SELECT setval(pg_get_serial_sequence('parametros_reposicion', 'id_parametro'), (
 SELECT setval(pg_get_serial_sequence('discrepancias', 'id_discrepancia'),  (SELECT MAX(id_discrepancia) FROM discrepancias));
 SELECT setval(pg_get_serial_sequence('alertas_stock', 'id_alerta'),        (SELECT MAX(id_alerta) FROM alertas_stock));
 SELECT setval(pg_get_serial_sequence('eventos_auditoria', 'id_evento'),    (SELECT MAX(id_evento) FROM eventos_auditoria));
-
-COMMIT;

@@ -43,14 +43,27 @@ export async function POST(request: Request) {
     | { token?: string; expiraEn?: string; usuario?: unknown; error?: unknown }
     | null;
 
-  if (!respuesta.ok || !datos || typeof datos.token !== 'string') {
-    return NextResponse.json(datos ?? { error: { codigo: 'ERROR_INTERNO', mensaje: 'No se pudo iniciar sesión.' } }, {
-      status: respuesta.status,
-    });
+  if (!respuesta.ok) {
+    return NextResponse.json(
+      datos ?? { error: { codigo: 'ERROR_INTERNO', mensaje: 'No se pudo iniciar sesión.' } },
+      { status: respuesta.status },
+    );
+  }
+
+  if (!datos || typeof datos.token !== 'string' || datos.token.trim() === '') {
+    return NextResponse.json(
+      {
+        error: {
+          codigo: 'RESPUESTA_API_INVALIDA',
+          mensaje: 'El servicio de CONSTRUMAX devolvió una respuesta inesperada al iniciar sesión.',
+        },
+      },
+      { status: 502 },
+    );
   }
 
   const expiraMs = datos.expiraEn ? new Date(datos.expiraEn).getTime() - Date.now() : 8 * 60 * 60 * 1000;
-  const maxAge = Math.max(60, Math.floor(expiraMs / 1000));
+  const maxAge = Number.isFinite(expiraMs) ? Math.max(60, Math.floor(expiraMs / 1000)) : 8 * 60 * 60;
   const produccion = process.env.NODE_ENV === 'production';
   const secure = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : produccion;
 

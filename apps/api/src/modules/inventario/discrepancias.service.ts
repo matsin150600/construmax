@@ -14,6 +14,7 @@ import { aNumero, aTresDecimales, dec, fmt } from '../../lib/numeros';
 import { cantidadNoNegativa } from '../../lib/validation';
 import { registrarEvento, registrarEventoAislado } from '../auditoria/auditoria.repo';
 import { evaluarAlertasStock } from './alertas.helpers';
+import { guardarResultadoMovimiento, obtenerMovimientoResultado } from '../movimientos/movimientos.repo';
 import { obtenerUbicacionPrincipal } from './ubicaciones.repo';
 
 export const conteoSchema = z.object({
@@ -428,6 +429,11 @@ export async function resolverDiscrepancia(
           alertasActivadas: alertas.activadas,
         },
       });
+
+      if (idMovAjuste) {
+        const resultadoAjuste = await obtenerMovimientoResultado(client, idMovAjuste);
+        if (resultadoAjuste) await guardarResultadoMovimiento(client, idMovAjuste, resultadoAjuste);
+      }
 
       const actualizada = await obtenerDiscrepancia(client, idDiscrepancia);
       if (!actualizada) throw new Error('No se pudo recuperar la revisión resuelta.');

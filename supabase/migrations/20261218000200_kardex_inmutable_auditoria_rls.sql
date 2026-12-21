@@ -3,10 +3,14 @@
 -- =============================================================================
 -- Notas de seguridad
 -- ------------------
--- · `apps/api` es el ÚNICO punto de escritura. Se conecta a PostgreSQL con un
---   usuario dedicado (variable DATABASE_URL) y nunca expone credenciales.
+-- · `apps/api` es el ÚNICO punto de escritura. Se conecta a PostgreSQL como
+--   propietario de las tablas (`postgres` en Supabase, que tiene BYPASSRLS) o
+--   con un rol de servicio equivalente vía `DATABASE_URL`. Nunca expone
+--   credenciales al cliente.
 -- · La clave `service_role` de Supabase OMITE RLS y NUNCA debe usarse en el
 --   navegador ni en apps/web. No se referencia en ningún archivo del cliente.
+--   Tampoco se revocan sus permisos: en Supabase puede usarse únicamente en
+--   tareas administrativas del servidor (migraciones/backup), nunca en la web.
 -- · RLS queda habilitado en todas las tablas y, por defecto, es DENEGAR TODO
 --   para los roles `anon` y `authenticated` (no se crean políticas permisivas).
 --   Así, aunque alguien tenga la clave pública `anon`, PostgREST no devuelve
@@ -20,8 +24,6 @@
 --   impiden UPDATE, DELETE y TRUNCATE. Las correcciones se registran como
 --   nuevos movimientos de ajuste (contra-asientos) con id_mov_referencia.
 -- =============================================================================
-
-BEGIN;
 
 -- ─────────────────────────── Bitácora de auditoría ──────────────────────────
 
@@ -55,9 +57,20 @@ CREATE OR REPLACE FUNCTION fn_bloquear_modificacion()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  registro TEXT;
 BEGIN
+  -- Los triggers de TRUNCATE son a nivel de sentencia: no tienen OLD.
+  IF TG_OP = 'TRUNCATE' THEN
+    registro := 'tabla completa';
+  ELSIF TG_TABLE_NAME = 'movimientos_kardex' THEN
+    registro := COALESCE(OLD.id_mov, 'desconocido');
+  ELSE
+    registro := COALESCE(OLD.id_evento::text, 'desconocido');
+  END IF;
+
   RAISE EXCEPTION 'La tabla % es append-only: no se permite % (registro %). Use un movimiento de ajuste auditado.',
-    TG_TABLE_NAME, TG_OP, COALESCE(OLD.id_mov, OLD.id_evento::text, 'desconocido')
+    TG_TABLE_NAME, TG_OP, registro
     USING ERRCODE = 'restrict_violation';
 END;
 $$;
@@ -104,7 +117,7 @@ BEGIN
     'categorias', 'unidades_medida', 'proveedores', 'productos', 'ubicaciones',
     'usuarios', 'ordenes_compra', 'lineas_orden_compra', 'saldos_inventario',
     'parametros_reposicion', 'discrepancias', 'movimientos_kardex',
-    'alertas_stock', 'eventos_auditoria'
+    'movimientos_resultados', 'alertas_stock', 'eventos_auditoria'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
@@ -117,11 +130,9 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM service_role;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM service_role;
 
--- service_role solo se mantiene para tareas administrativas de Supabase; el API
--- de CONSTRUMAX no lo utiliza.
+-- service_role se mantiene para tareas administrativas de Supabase; el API de
+-- CONSTRUMAX no lo utiliza desde la web.
 
 -- ─────────────────────── Documentación en base de datos ─────────────────────
 
@@ -141,5 +152,3 @@ COMMENT ON TABLE alertas_stock IS
   'Alertas de stock bajo. Se resuelven DESPUÉS de actualizar saldo y pendiente de línea en la misma transacción.';
 COMMENT ON TABLE parametros_reposicion IS
   'Parámetros por producto y ubicación. Valores NULL representan datos faltantes (no se estiman).';
-
-COMMIT;

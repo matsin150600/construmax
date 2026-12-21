@@ -7,7 +7,7 @@ async function main(): Promise<void> {
   cargarArchivosEnv();
   const config = cargarConfig();
   const logger = crearLogger(config.logLevel);
-  const pool = crearPool(config.databaseUrl);
+  const pool = crearPool(config.databaseUrl, 10, config.dbSsl);
 
   pool.on('error', (error) => {
     logger.error({ err: error }, 'Error inesperado en una conexión inactiva del pool');

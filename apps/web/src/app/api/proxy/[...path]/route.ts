@@ -40,14 +40,15 @@ async function reenviar(request: NextRequest, contexto: { params: Promise<{ path
   const { path } = await contexto.params;
   const destino = `${urlApi()}/api/${path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`;
   const metodo = request.method.toUpperCase();
+  const enviaCuerpo = !['GET', 'HEAD'].includes(metodo);
   const headers = new Headers({ authorization: `Bearer ${token}`, accept: 'application/json' });
   const contentType = request.headers.get('content-type');
-  if (contentType) headers.set('content-type', contentType);
+  if (enviaCuerpo && contentType) headers.set('content-type', contentType);
   const idempotencyKey = request.headers.get('idempotency-key');
   if (idempotencyKey) headers.set('idempotency-key', idempotencyKey);
 
   let cuerpo: string | undefined;
-  if (!['GET', 'HEAD'].includes(metodo)) {
+  if (enviaCuerpo) {
     cuerpo = await request.text();
     if (!cuerpo) cuerpo = undefined;
   }

@@ -1,15 +1,19 @@
 import pg from 'pg';
-import { cargarArchivosEnv, obtenerDatabaseUrl } from '../config/env';
+import { cargarArchivosEnv, obtenerDirectDatabaseUrl, obtenerSslMode } from '../config/env';
 import { leerMigraciones } from '../db/paths';
+import { asegurarBaseDatos, configuracionConexion } from '../db/pool';
 
 const { Client } = pg;
 
 async function main(): Promise<void> {
   cargarArchivosEnv();
-  const databaseUrl = obtenerDatabaseUrl();
+  const databaseUrl = obtenerDirectDatabaseUrl();
+  const sslMode = obtenerSslMode();
   const reset = process.argv.includes('--reset');
 
-  const client = new Client({ connectionString: databaseUrl, application_name: 'construmax-migrate' });
+  await asegurarBaseDatos(databaseUrl, sslMode);
+
+  const client = new Client(configuracionConexion(databaseUrl, sslMode, 'construmax-migrate'));
   await client.connect();
 
   try {
@@ -32,7 +36,7 @@ async function main(): Promise<void> {
 
     // Si la tabla de control está vacía pero el esquema ya tiene tablas (por
     // ejemplo, una base creada antes de existir el control de migraciones), no
-    // se reaplica nada a ciegas: se avisa y seSale.
+    // se reaplica nada a ciegas: se avisa y se sale.
     let pendientes = migraciones.filter((m) => !yaAplicadas.has(m.nombre));
     if (!reset && yaAplicadas.size === 0) {
       const existentes = await client.query<{ existe: boolean }>(

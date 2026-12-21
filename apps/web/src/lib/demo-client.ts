@@ -306,10 +306,16 @@ export class DemoClient implements ConstrumaxClient {
     m: DemoMovimiento,
     extras?: { replay?: boolean; recuperado?: boolean },
   ): MovimientoResultado {
+    if (m.resultadoSnapshot) {
+      const resultado: MovimientoResultado = { ...m.resultadoSnapshot };
+      if (extras?.replay) resultado.replay = true;
+      if (extras?.recuperado) resultado.recuperado = true;
+      return resultado;
+    }
     const orden = m.idOc ? this.estado.ordenes.find((o) => o.idOc === m.idOc) : undefined;
     const linea = orden && m.numLinea !== null ? orden.lineas.find((l) => l.numLinea === m.numLinea) : undefined;
     const eventos = this.estado.eventos.filter((e) => e.idMov === m.idMov);
-    const resultado: MovimientoResultado = {
+    const base: MovimientoResultado = {
       idMov: m.idMov,
       tipo: m.tipo,
       idOc: m.idOc,
@@ -330,6 +336,8 @@ export class DemoClient implements ConstrumaxClient {
       alertasActivadas: eventos.filter((e) => e.tipo === 'ALERTA_ACTIVADA').length,
       registradoEn: m.fecha,
     };
+    if (!extras?.replay && !extras?.recuperado) m.resultadoSnapshot = { ...base };
+    const resultado: MovimientoResultado = { ...base };
     if (extras?.replay) resultado.replay = true;
     if (extras?.recuperado) resultado.recuperado = true;
     return resultado;
@@ -419,6 +427,10 @@ export class DemoClient implements ConstrumaxClient {
       datosInvalidos('idProveedor', 'Debe seleccionar un proveedor.');
     }
     const observacion = validarTextoOpcional(data.observacion, 'observacion', 500);
+    const idMov =
+      data.idMov === undefined || data.idMov === null || data.idMov === ''
+        ? undefined
+        : validarIdMovimiento(data.idMov);
     if (!Array.isArray(data.lineas) || data.lineas.length === 0) {
       datosInvalidos('lineas', 'La orden debe tener al menos una línea.');
     }
@@ -458,6 +470,33 @@ export class DemoClient implements ConstrumaxClient {
       });
     }
 
+    if (idMov) {
+      const existente = this.estado.ordenes.find((o) => o.idMovOrigen === idMov);
+      if (existente) {
+        const misma =
+          existente.idProveedor === data.idProveedor &&
+          existente.observacion === (observacion ?? null) &&
+          existente.lineas.length === lineas.length &&
+          existente.lineas.every((linea, i) => {
+            const solicitada = lineas[i]!;
+            return (
+              linea.sku === solicitada.sku &&
+              igual(linea.cantidadOrdenada, solicitada.cantidad) &&
+              igual(linea.precioUnitario, solicitada.precioUnitario)
+            );
+          });
+        if (!misma) {
+          throw new ErrorApi(
+            'ID_MOVIMIENTO_CONFLICTO',
+            `El identificador ${idMov} ya fue utilizado para emitir otra orden de compra con datos distintos.`,
+            409,
+            { idMov, idOc: existente.idOc },
+          );
+        }
+        return { ...existente, lineas: existente.lineas.map((l) => ({ ...l })), replay: true };
+      }
+    }
+
     const anio = new Date().getUTCFullYear();
     const prefijo = `OC-${anio}-`;
     let maximo = 0;
@@ -477,6 +516,7 @@ export class DemoClient implements ConstrumaxClient {
       emitidaEn: this.ahora(),
       emitidaPor: this.actor.nombre,
       observacion: observacion ?? null,
+      idMovOrigen: idMov ?? null,
       lineas: lineas.map((l, i) => {
         const p = this.producto(l.sku)!;
         return {
@@ -503,6 +543,7 @@ export class DemoClient implements ConstrumaxClient {
         ubicacion: DEMO_UBICACION.nombre,
         lineas: lineas.map((l, i) => ({ numLinea: i + 1, sku: l.sku, cantidad: l.cantidad, precioUnitario: l.precioUnitario })),
         observacion: nueva.observacion,
+        idMovOrigen: idMov ?? null,
       },
     });
     return { ...nueva, lineas: nueva.lineas.map((l) => ({ ...l })) };

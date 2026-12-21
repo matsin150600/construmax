@@ -18,8 +18,6 @@
 -- dentro de una transacción con SELECT ... FOR UPDATE.
 -- =============================================================================
 
-BEGIN;
-
 -- ───────────────────────────── Catálogos ────────────────────────────────────
 
 CREATE TABLE categorias (
@@ -104,8 +102,13 @@ CREATE TABLE ordenes_compra (
   emitida_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
   actualizada_en   TIMESTAMPTZ NOT NULL DEFAULT now(),
   observacion      VARCHAR(500),
+  -- Identificador idempotente opcional enviado por el cliente al emitir la OC.
+  -- La unicidad permite devolver la misma orden ante un reintento sin duplicarla.
+  id_mov_origen    VARCHAR(48),
+  CONSTRAINT uq_oc_id_mov_origen UNIQUE (id_mov_origen),
   CONSTRAINT ck_oc_id CHECK (id_oc ~ '^OC-[0-9]{4}-[0-9]{4,6}$'),
-  CONSTRAINT ck_oc_estado CHECK (estado IN ('EMITIDA', 'PARCIAL', 'CERRADA'))
+  CONSTRAINT ck_oc_estado CHECK (estado IN ('EMITIDA', 'PARCIAL', 'CERRADA')),
+  CONSTRAINT ck_oc_id_mov_origen CHECK (id_mov_origen IS NULL OR id_mov_origen ~ '^[A-Z0-9][A-Z0-9._-]{3,47}$')
 );
 
 CREATE INDEX idx_oc_estado ON ordenes_compra (estado);
@@ -270,6 +273,23 @@ ALTER TABLE discrepancias
   ADD CONSTRAINT fk_disc_mov_ajuste
   FOREIGN KEY (id_mov_ajuste) REFERENCES movimientos_kardex (id_mov) ON DELETE RESTRICT;
 
+-- ─────────────── Resultados históricos de movimientos (snapshot) ────────────
+-- El kardex es append-only y no debe reescribirse. Para que un reintento
+-- idempotente o una recuperación devuelvan exactamente el resultado original
+-- (estado de la OC, pendientes, alertas, disponible) aunque después hayan
+-- ocurrido otras operaciones, se guarda una copia JSON del resultado en el
+-- momento de registrar el movimiento. Los movimientos históricos sin snapshot
+-- (p. ej. semilla) se calculan con la consulta vigente.
+
+CREATE TABLE movimientos_resultados (
+  id_mov      VARCHAR(48) PRIMARY KEY REFERENCES movimientos_kardex(id_mov) ON DELETE RESTRICT,
+  resultado   JSONB NOT NULL,
+  creado_en   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+COMMENT ON TABLE movimientos_resultados IS
+  'Snapshot JSON del resultado de una operación registrada en el kardex (replay/recuperación idempotente).';
+
 -- ───────────────────────────── Alertas de stock ─────────────────────────────
 
 CREATE TABLE alertas_stock (
@@ -298,5 +318,3 @@ CREATE UNIQUE INDEX uq_alerta_activa
   WHERE estado = 'ACTIVA';
 
 CREATE INDEX idx_alertas_estado ON alertas_stock (estado, activada_en DESC);
-
-COMMIT;

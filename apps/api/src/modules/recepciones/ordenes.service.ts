@@ -10,7 +10,7 @@ import type {
 import { enTransaccion } from '../../db/pool';
 import { q, type Db } from '../../db/query';
 import { errores } from '../../lib/errors';
-import { aNumero, aTresDecimales } from '../../lib/numeros';
+import { aNumero, aTresDecimales, dec } from '../../lib/numeros';
 import { registrarEvento } from '../auditoria/auditoria.repo';
 import { obtenerUbicacionPrincipal } from '../inventario/ubicaciones.repo';
 
@@ -23,6 +23,7 @@ interface FilaOrden {
   emitida_en: Date;
   emitida_por: string;
   observacion: string | null;
+  id_mov_origen: string | null;
 }
 
 interface FilaLinea {
@@ -41,7 +42,7 @@ async function armarOrdenes(db: Db, where: string, params: unknown[]): Promise<O
   const ordenes = await q<FilaOrden>(
     db,
     `SELECT o.id_oc, o.id_proveedor, p.razon_social AS proveedor, ub.nombre AS ubicacion,
-            o.estado, o.emitida_en, u.nombre AS emitida_por, o.observacion
+            o.estado, o.emitida_en, u.nombre AS emitida_por, o.observacion, o.id_mov_origen
      FROM ordenes_compra o
      JOIN proveedores p ON p.id_proveedor = o.id_proveedor
      JOIN ubicaciones ub ON ub.id_ubicacion = o.id_ubicacion
@@ -92,6 +93,7 @@ async function armarOrdenes(db: Db, where: string, params: unknown[]): Promise<O
     emitidaPor: o.emitida_por,
     observacion: o.observacion,
     lineas: porOrden.get(o.id_oc) ?? [],
+    idMovOrigen: o.id_mov_origen,
   }));
 }
 
@@ -112,10 +114,30 @@ export async function listarProveedores(pool: Pool): Promise<Proveedor[]> {
   return rows.map((r) => ({ id: Number(r.id_proveedor), ruc: r.ruc, razonSocial: r.razon_social }));
 }
 
+function mismaOrden(orden: OrdenCompra, input: NuevaOrdenCompraInput): boolean {
+  const observacion = input.observacion?.trim() || null;
+  if (orden.idProveedor !== input.idProveedor || orden.observacion !== observacion) return false;
+  if (orden.lineas.length !== input.lineas.length) return false;
+  return orden.lineas.every((linea, i) => {
+    const solicitada = input.lineas[i]!;
+    return (
+      linea.numLinea === i + 1 &&
+      linea.sku === solicitada.sku &&
+      dec(linea.cantidadOrdenada).equals(dec(solicitada.cantidad)) &&
+      dec(linea.precioUnitario).equals(dec(solicitada.precioUnitario))
+    );
+  });
+}
+
 /**
  * Emite una orden de compra en estado EMITIDA con sus líneas.
  * El correlativo se genera bajo un lock de asesoría transaccional para evitar
  * colisiones entre emisiones concurrentes.
+ *
+ * Si el cliente envía `idMov`, la emisión es idempotente: un reintento con el
+ * mismo identificador y el mismo contenido devuelve la orden original
+ * (`replay: true`) sin consumir correlativo; con contenido distinto devuelve
+ * 409 ID_MOVIMIENTO_CONFLICTO.
  */
 export async function emitirOrdenCompra(
   pool: Pool,
@@ -132,7 +154,37 @@ export async function emitirOrdenCompra(
     );
   }
 
-  const idOc = await enTransaccion(pool, async (client) => {
+  const idMov = input.idMov?.trim().toUpperCase() || null;
+  if (idMov && !/^[A-Z0-9][A-Z0-9._-]{3,47}$/.test(idMov)) {
+    throw errores.inprocesable(
+      'ID_MOV_INVALIDO',
+      'Use entre 4 y 48 caracteres: letras, números, punto, guion o guion bajo (sin espacios).',
+    );
+  }
+
+  const salida = await enTransaccion(pool, async (client) => {
+    // Serializa reintentos concurrentes con el mismo identificador idempotente.
+    if (idMov) {
+      await q(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [`construmax_oc_idempotencia:${idMov}`]);
+      const previa = await q<{ id_oc: string }>(
+        client,
+        `SELECT id_oc FROM ordenes_compra WHERE id_mov_origen = $1`,
+        [idMov],
+      );
+      if (previa.rows[0]) {
+        const existente = await obtenerOrdenCompra(client, previa.rows[0].id_oc);
+        if (!existente) throw new Error('No se pudo recuperar la orden asociada al identificador idempotente.');
+        if (!mismaOrden(existente, input)) {
+          throw errores.conflicto(
+            'ID_MOVIMIENTO_CONFLICTO',
+            `El identificador ${idMov} ya fue utilizado para emitir otra orden de compra con datos distintos.`,
+            { idMov, idOc: existente.idOc },
+          );
+        }
+        return { idOc: existente.idOc, replay: true };
+      }
+    }
+
     const ubicacion = await obtenerUbicacionPrincipal(client);
 
     const proveedor = await q<{ id_proveedor: number; razon_social: string }>(
@@ -174,9 +226,9 @@ export async function emitirOrdenCompra(
 
     await q(
       client,
-      `INSERT INTO ordenes_compra (id_oc, id_proveedor, id_ubicacion, estado, emitida_por, observacion)
-       VALUES ($1, $2, $3, 'EMITIDA', $4, $5)`,
-      [nuevoId, input.idProveedor, ubicacion.id, actor.id, input.observacion?.trim() || null],
+      `INSERT INTO ordenes_compra (id_oc, id_proveedor, id_ubicacion, estado, emitida_por, observacion, id_mov_origen)
+       VALUES ($1, $2, $3, 'EMITIDA', $4, $5, $6)`,
+      [nuevoId, input.idProveedor, ubicacion.id, actor.id, input.observacion?.trim() || null, idMov],
     );
 
     for (const [indice, linea] of input.lineas.entries()) {
@@ -205,13 +257,14 @@ export async function emitirOrdenCompra(
           precioUnitario: l.precioUnitario,
         })),
         observacion: input.observacion ?? null,
+        idMovOrigen: idMov,
       },
     });
 
-    return nuevoId;
+    return { idOc: nuevoId, replay: false };
   });
 
-  const orden = await obtenerOrdenCompra(pool, idOc);
+  const orden = await obtenerOrdenCompra(pool, salida.idOc);
   if (!orden) throw new Error('No se pudo recuperar la orden recién emitida.');
-  return orden;
+  return salida.replay ? { ...orden, replay: true } : orden;
 }

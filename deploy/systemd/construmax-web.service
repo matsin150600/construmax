@@ -1,0 +1,24 @@
+[Unit]
+Description=CONSTRUMAX Web (Next.js standalone)
+After=network-online.target construmax-api.service
+Wants=network-online.target construmax-api.service
+
+[Service]
+Type=simple
+User=construmax
+Group=construmax
+WorkingDirectory=/opt/construmax
+EnvironmentFile=/opt/construmax/.env
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/node /opt/construmax/apps/web/scripts/start-standalone.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

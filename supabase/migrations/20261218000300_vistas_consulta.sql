@@ -12,8 +12,6 @@
 -- siguen haciendo los servicios con bloqueos de fila sobre las tablas base.
 -- =============================================================================
 
-BEGIN;
-
 CREATE OR REPLACE VIEW v_existencias
 WITH (security_invoker = true) AS
 SELECT
@@ -61,4 +59,7 @@ WHERE p.activo AND ub.activo;
 COMMENT ON VIEW v_existencias IS
   'Consulta consolidada de existencias por producto y ubicación. Solo lectura.';
 
-COMMIT;
+-- Las vistas de PostgreSQL conceden SELECT a PUBLIC por defecto. Se revoca para
+-- que anon/authenticated no puedan leerlas aunque RLS esté activo en las tablas
+-- base; el API (propietario) y service_role conservan el acceso.
+REVOKE ALL ON v_existencias FROM PUBLIC, anon, authenticated;

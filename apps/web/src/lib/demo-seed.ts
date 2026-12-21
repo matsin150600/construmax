@@ -4,6 +4,7 @@ import type {
   EstadoDiscrepancia,
   EventoAuditoria,
   MovimientoKardex,
+  MovimientoResultado,
   OrdenCompra,
   ParametrosReposicion,
   Proveedor,
@@ -54,6 +55,8 @@ export interface DemoMovimiento extends MovimientoKardex {
   costoUnitario: number | null;
   idDiscrepancia: number | null;
   idMovReferencia: string | null;
+  /** Copia congelada del resultado original (equivalente a movimientos_resultados). */
+  resultadoSnapshot?: MovimientoResultado;
 }
 
 export interface DemoDiscrepancia {

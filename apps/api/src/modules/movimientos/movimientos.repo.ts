@@ -82,11 +82,46 @@ function mapResultado(fila: FilaMovimientoResultado, extras?: { replay?: boolean
   return resultado;
 }
 
+/**
+ * Guarda una copia histórica del resultado de la operación. El kardex es
+ * append-only; este snapshot permite que un replay/recuperación posterior
+ * devuelva exactamente el estado original (pendientes, alertas, disponible)
+ * aunque hayan ocurrido otras operaciones después.
+ */
+export async function guardarResultadoMovimiento(
+  db: Db,
+  idMov: string,
+  resultado: MovimientoResultado,
+): Promise<void> {
+  const { replay: _replay, recuperado: _recuperado, ...base } = resultado;
+  await q(
+    db,
+    `INSERT INTO movimientos_resultados (id_mov, resultado)
+     VALUES ($1, $2::jsonb)
+     ON CONFLICT (id_mov) DO NOTHING`,
+    [idMov, JSON.stringify(base)],
+  );
+}
+
 export async function obtenerMovimientoResultado(
   db: Db,
   idMov: string,
   extras?: { replay?: boolean; recuperado?: boolean },
 ): Promise<MovimientoResultado | null> {
+  const snapshot = await q<{ resultado: MovimientoResultado }>(
+    db,
+    `SELECT resultado FROM movimientos_resultados WHERE id_mov = $1`,
+    [idMov],
+  );
+  const guardado = snapshot.rows[0]?.resultado;
+  if (guardado) {
+    const resultado: MovimientoResultado = { ...guardado };
+    if (extras?.replay) resultado.replay = true;
+    if (extras?.recuperado) resultado.recuperado = true;
+    return resultado;
+  }
+
+  // Datos legacy o de la semilla sin snapshot: se calcula con el estado actual.
   const { rows } = await q<FilaMovimientoResultado>(db, SQL_RESULTADO, [idMov]);
   const fila = rows[0];
   return fila ? mapResultado(fila, extras) : null;

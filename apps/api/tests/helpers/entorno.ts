@@ -4,7 +4,8 @@ import type { Express } from 'express';
 import { crearApp } from '../../src/app';
 import type { ConfigApi } from '../../src/config/env';
 import { leerMigraciones, leerSeedSql } from '../../src/db/paths';
-import { crearPool } from '../../src/db/pool';
+import { asegurarBaseDatos, configuracionConexion, crearPool } from '../../src/db/pool';
+import { obtenerSslMode } from '../../src/config/env';
 import { crearLogger } from '../../src/lib/logger';
 
 /**
@@ -20,11 +21,13 @@ export const configPrueba: ConfigApi = {
   nodeEnv: 'test',
   puerto: 0,
   databaseUrl: TEST_DATABASE_URL,
+  dbSsl: 'auto',
   jwtSecret: 'secreto-de-pruebas-construmax-2026-0123456789abcdef',
   sessionTtlMinutos: 60,
   corsOrigins: [],
   logLevel: 'silent',
   trustProxy: 0,
+  ai: { apiUrl: null, apiKey: null, modelo: 'gpt-4o-mini', timeoutMs: 8000 },
 };
 
 export const CREDENCIALES = {
@@ -45,17 +48,29 @@ export interface EntornoPrueba {
 }
 
 export async function crearEntorno(): Promise<EntornoPrueba> {
-  const admin = new pg.Client({ connectionString: TEST_DATABASE_URL, application_name: 'construmax-test-admin' });
+  const sslMode = obtenerSslMode();
+  await asegurarBaseDatos(TEST_DATABASE_URL, sslMode);
+
+  const admin = new pg.Client(
+    configuracionConexion(TEST_DATABASE_URL, sslMode, 'construmax-test-admin'),
+  );
   await admin.connect();
   await admin.query('DROP SCHEMA IF EXISTS public CASCADE');
   await admin.query('CREATE SCHEMA public');
   await admin.end();
 
-  const pool = crearPool(TEST_DATABASE_URL, 20);
+  const pool = crearPool(TEST_DATABASE_URL, 20, sslMode);
   const client = await pool.connect();
   try {
     for (const migracion of leerMigraciones()) {
-      await client.query(migracion.sql);
+      await client.query('BEGIN');
+      try {
+        await client.query(migracion.sql);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      }
     }
   } finally {
     client.release();
@@ -67,7 +82,14 @@ export async function crearEntorno(): Promise<EntornoPrueba> {
   const reiniciar = async (): Promise<void> => {
     const conexion = await pool.connect();
     try {
-      await conexion.query(seedSql);
+      await conexion.query('BEGIN');
+      try {
+        await conexion.query(seedSql);
+        await conexion.query('COMMIT');
+      } catch (error) {
+        await conexion.query('ROLLBACK');
+        throw error;
+      }
     } finally {
       conexion.release();
     }

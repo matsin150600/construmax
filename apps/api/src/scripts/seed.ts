@@ -1,12 +1,14 @@
 import pg from 'pg';
-import { cargarArchivosEnv, obtenerDatabaseUrl } from '../config/env';
+import { cargarArchivosEnv, obtenerDirectDatabaseUrl, obtenerSslMode } from '../config/env';
 import { leerSeedSql } from '../db/paths';
+import { asegurarBaseDatos, configuracionConexion } from '../db/pool';
 
 const { Client } = pg;
 
 async function main(): Promise<void> {
   cargarArchivosEnv();
-  const databaseUrl = obtenerDatabaseUrl();
+  const databaseUrl = obtenerDirectDatabaseUrl();
+  const sslMode = obtenerSslMode();
 
   // Los datos de ejemplo NUNCA deben cargarse en producción por accidente.
   if (process.env.NODE_ENV === 'production' && process.env.FORCE_SEED !== '1') {
@@ -14,7 +16,9 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const client = new Client({ connectionString: databaseUrl, application_name: 'construmax-seed' });
+  await asegurarBaseDatos(databaseUrl, sslMode);
+
+  const client = new Client(configuracionConexion(databaseUrl, sslMode, 'construmax-seed'));
   await client.connect();
   try {
     const sql = leerSeedSql();

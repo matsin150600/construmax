@@ -120,7 +120,8 @@ export function crearRutas(pool: Pool, config: ConfigApi, _logger: Logger): Rout
   router.post('/ordenes-compra', auth, requerirRol('COMPRAS', 'ADMIN'), async (req, res) => {
     const dto = validar(nuevaOrdenSchema, req.body);
     const orden = await emitirOrdenCompra(pool, dto, req.usuario!);
-    res.status(201).json(orden);
+    if (orden.replay) res.setHeader('Idempotent-Replay', 'true');
+    res.status(orden.replay ? 200 : 201).json(orden);
   });
 
   router.get('/proveedores', auth, requerirRol('COMPRAS', 'ADMIN'), async (_req, res) => {
@@ -195,7 +196,7 @@ export function crearRutas(pool: Pool, config: ConfigApi, _logger: Logger): Rout
 
   router.post('/asistente/consulta', auth, async (req, res) => {
     const dto = validar(consultaSchema, req.body);
-    res.json(await consultarAsistente(pool, dto.pregunta));
+    res.json(await consultarAsistente(pool, dto.pregunta, config.ai, _logger));
   });
 
   /* ─────────────── Auditoría (solo Supervisor / ADMIN) ───────────── */

@@ -52,10 +52,12 @@ construmax/
 │   │   │   └── modules/           # auth, existencias, órdenes, recepciones,
 │   │   │                           # salidas, movimientos/kardex, conteos,
 │   │   │                           # reposición, asistente, auditoría
-│   │   └── tests/                # unit (validación, seguridad) + integration
+│   │   └── tests/                # unit (validación, seguridad, entorno,
+│   │       │                     # errores, asistente/IA) + integration
 │   │       ├── integration/      # auth/rbac, concurrencia, idempotencia,
+│   │       │                     # idempotencia-oc, snapshots, integridad,
 │   │       │                     # recepciones, salidas, reposición,
-│   │       │                     # discrepancias, asistente
+│   │       │                     # discrepancias, asistente, flujo-completo
 │   │       └── helpers/entorno.ts # prepara la BD de prueba
 │   └── web/
 │       ├── src/
@@ -77,17 +79,23 @@ construmax/
 │       │   │                       # demo-client.ts, demo-seed.ts,
 │       │   │                       # demo-asistente.ts
 │       │   └── globals.css
+│       ├── scripts/start-standalone.mjs # arranque standalone (WEB_PORT,
+│       │                                # copia estáticos, carga .env raíz)
+│       └── next.config.ts           # standalone + dotenv de la raíz
 ├── packages/domain/
 │   └── src/
 │       ├── index.ts, tipos.ts, roles.ts, etiquetas.ts, format.ts,
 │       ├── reposicion.ts (+ reposicion.test.ts)
-└── supabase/
-    ├── migrations/ (esquema operativo, kardex+RLS, vistas consulta)
-    └── seed.sql
+├── supabase/
+│   ├── migrations/ (esquema operativo, kardex+RLS, vistas consulta)
+│   ├── seed.sql
+│   ├── init.sql       # solo esquema (producción / Supabase)
+│   └── init-demo.sql  # esquema + datos de ejemplo (solo demo/desarrollo)
 ├── docs/
+│   ├── ARCHITECTURE.md, API.md, DEPLOYMENT.md, PRUEBAS.md
 │   └── reference/index.html
 ├── maqueta_documentacion/  # HTML de referencia visual
-└── deploy/                 # artefactos de despliegue (pendientes)
+└── deploy/                 # Dockerfiles, compose, nginx, systemd y backup
 ```
 
 ## 3. `@construmax/domain`
@@ -118,9 +126,16 @@ y la web. Exporta:
 
 - `src/config/env.ts`: valida variables (`NODE_ENV`, `PORT`, `DATABASE_URL`,
   `JWT_SECRET >= 32`, `SESSION_TTL_MINUTES`, `CORS_ORIGINS`, `LOG_LEVEL`,
-  `TRUST_PROXY`) con Zod. Carga `.env` desde `cwd` o desde la raíz del
-  monorepo.
-- `src/db/pool.ts`: `Pool` de `pg`; `src/db/query.ts`: helpers de consulta;
+  `TRUST_PROXY` con default `0`) con Zod. Carga `.env` desde `cwd` o desde la
+  raíz del monorepo. Variables opcionales: `DIRECT_URL` (migraciones/semillas;
+  si falta se usa `DATABASE_URL`), `DB_SSL=auto|require|disable` (default
+  `auto`) y la capa de IA del asistente (`AI_API_URL`, `AI_API_KEY`,
+  `AI_MODEL`, `AI_TIMEOUT_MS`). Las cadenas vacías se tratan como no
+  definidas.
+- `src/db/pool.ts`: `Pool` de `pg` con detección TLS (`usaSsl`: hosts de
+  Supabase o `sslmode=require`), `crearPool(url, max, sslMode)` y
+  `asegurarBaseDatos(url, sslMode)` (crea la base en UTF-8 con
+  `TEMPLATE template0` si no existe). `src/db/query.ts`: helpers de consulta;
   `enTransaccion(client)` para transacciones ACID.
 - `src/app.ts`: `crearApp({ pool, config, logger })` (sin abrir el puerto,
   usado también por Supertest). Configura helmet, CORS (orígenes permitidos),
@@ -158,8 +173,13 @@ La UI replica esta matriz (sidebar y vistas de acceso restringido).
   saldo lógico, en revisión física y disponible para venta; búsqueda por
   texto.
 - **recepciones/ordenes** (`modules/recepciones`): emisión de órdenes de
-  compra (`nuevaOrdenSchema`), cotización histórica por línea
-  (`precioUnitario` se conserva en `lineas_orden_compra`).
+  compra (`nuevaOrdenSchema`, con `idMov` opcional), cotización histórica por
+  línea (`precioUnitario` se conserva en `lineas_orden_compra`). La emisión
+  es idempotente por `idMov` (`id_mov_origen` único en `ordenes_compra`, lock
+  de asesoría por identificador): `201` la primera vez, `200` con
+  `Idempotent-Replay: true` / `replay: true` en un reintento idéntico y `409
+  ID_MOVIMIENTO_CONFLICTO` si el payload cambia. El replay no consume
+  correlativo ni audita una emisión duplicada.
 - **recepciones/recepciones** (`modules/recepciones/recepciones.service.ts`):
   recepciones parciales/totales en una transacción ACID. Se bloquea la
   cabecera de la OC, la línea de la orden y el saldo de la
@@ -174,7 +194,10 @@ La UI replica esta matriz (sidebar y vistas de acceso restringido).
 - **movimientos/movimientos.repo.ts**: listado del kardex (filtros
   `limite`, `sku`, `tipo`) y recuperación por `idMov`
   (`GET /api/movimientos/:idMov`) para recuperar una operación cuyo
-  cliente no recibió la respuesta.
+  cliente no recibió la respuesta. Cada movimiento guarda su resultado
+  original en `movimientos_resultados` (snapshot JSONB); la recuperación y el
+  replay leen ese snapshot y solo caen al cálculo SQL para movimientos
+  históricos sin snapshot (seed/legacy).
 - **inventario/discrepancias.service.ts**: conteos físicos
   (`POST /api/conteos`) que producen una discrepancia cuando difieren del saldo;
   la apertura de una discrepancia con diferencia en revisión. Resolución
@@ -189,7 +212,11 @@ La UI replica esta matriz (sidebar y vistas de acceso restringido).
   (`PUT /api/reposicion/parametros/:sku`, todos obligatorios y validados).
 - **asistente** (`modules/asistente`): `POST /api/asistente/consulta` con
   preguntas en lenguaje natural; responde solo con datos registrados y
-  devuelve `DATOS_NO_REGISTRADOS` para datos inexistentes.
+  devuelve `DATOS_NO_REGISTRADOS` para datos inexistentes. La lógica es
+  determinista; si se configura `AI_API_KEY` (y `AI_API_URL`), una capa de
+  IA opcional reformula únicamente respuestas `CONSULTA` ya calculadas,
+  exige un JSON `{ respuesta }` validado con Zod y cae al texto determinista
+  ante error, timeout o JSON inválido (`origen: 'IA'` solo cuando reformula).
 - **auditoria** (`modules/auditoria`): discrepancias, resolución, eventos y
   ajustes; escritura de eventos de auditoría para cada operación válida o
   rechazada.
@@ -207,7 +234,9 @@ Códigos por categoría:
 - 401: `NO_AUTENTICADO`, `CREDENCIALES_INVALIDAS`
 - 403: `ACCESO_DENEGADO`
 - 404: `MOVIMIENTO_NO_ENCONTRADO`, `ORDEN_NO_ENCONTRADO`, `LINEA_NO_ENCONTRADA`, `PRODUCTO_NO_ENCONTRADO`, `RUTA_NO_ENCONTRADA`
-- 409: `ID_MOVIMIENTO_CONFLICTO`, `REVISION_ABIERTA`, `REVISION_YA_RESUELTA`, `TRANSICION_INVALIDA`, `CONFLICTO_CONCURRENTE`
+- 409: `ID_MOVIMIENTO_CONFLICTO` (incluye conflictos de `idMov` en OC),
+  `CONFLICTO_UNICIDAD`, `REVISION_ABIERTA`, `REVISION_YA_RESUELTA`,
+  `TRANSICION_INVALIDA`, `CONFLICTO_CONCURRENTE`
 - 422: `DATOS_INVALIDOS`, `JSON_INVALIDO`, `CANTIDAD_INVALIDA`, `CANTIDAD_EXCEDE_PENDIENTE`, `ORDEN_CERRADA`, `STOCK_INSUFICIENTE`, `SIN_EXISTENCIAS`, `SIN_DIFERENCIA`, `REVISION_INVALIDA`, `REVISION_INCONSISTENTE`, `AJUSTE_INVALIDO`, `LINEAS_DUPLICADAS`, `PROVEEDOR_NO_ENCONTRADO`, `REGLA_DE_DATOS`, `DEMASIADOS_INTENTOS` (429)…
 - 500: `ERROR_INTERNO`
 
@@ -220,6 +249,17 @@ El detalle de stock insuficiente para salida incluye `{ sku, cantidadSolicitada,
   operación, id del OC/línea o sku, y la cantidad) responde `200` con la
   cabecera `Idempotent-Replay: true` y el cuerpo `replay: true`; con un
   payload distinto responde `409 ID_MOVIMIENTO_CONFLICTO`.
+- `POST /api/ordenes-compra` acepta un `idMov` opcional: la primera emisión
+  responde `201`; un reintento con el mismo `idMov` y el mismo contenido
+  (proveedor, observación y líneas) responde `200` con
+  `Idempotent-Replay: true` y `replay: true` sin crear otra orden ni consumir
+  correlativo; con contenido distinto responde `409 ID_MOVIMIENTO_CONFLICTO`.
+- Cada movimiento guarda su resultado original en `movimientos_resultados`
+  (snapshot JSONB) dentro de la misma transacción. El replay y
+  `GET /api/movimientos/:idMov` devuelven el estado histórico (saldos,
+  disponible, estado/pendientes de OC, alertas) aunque la orden o el stock
+  hayan cambiado después; los movimientos legacy sin snapshot se calculan con
+  el estado vigente.
 - `GET /api/movimientos/:idMov` devuelve la operación ya registrada sin
   ejecutarla de nuevo; el cliente usa esta vía si la respuesta original se
   perdió.
@@ -232,16 +272,26 @@ Stack: Next.js 15 (App Router), React 19, TypeScript; `output: standalone`;
 ### 5.1 Sesión
 
 - Login en `/login`: el formulario llama a `POST /api/auth/login` del route
-  handler (`app/api/auth/login/route.ts`), que hace proxy hacia `API_URL`
-  con la URL del API, valida las credenciales y establece la cookie
-  httpOnly `construmax_sesion` con un JWT (HS256, firmado con
-  `JWT_SECRET`). Las cuentas de ejemplo y el enlace a `/demo` solo se
+  handler (`app/api/auth/login/route.ts`), que hace proxy hacia `API_URL` con
+  la URL del API, valida las credenciales y establece la cookie httpOnly
+  `construmax_sesion` con un JWT (HS256, firmado con `JWT_SECRET`). El
+  handler hace passthrough del estado/cuerpo cuando la API rechaza, devuelve
+  `502 API_NO_DISPONIBLE` si no puede contactarla, `502 RESPUESTA_API_INVALIDA`
+  si responde OK sin token válido y acota `maxAge` (8 h si `expiraEn` es
+  inválido, mínimo 60 s). Las cuentas de ejemplo y el enlace a `/demo` solo se
   muestran cuando `ENABLE_DEMO` no es `false`.
 - `src/middleware.ts` (Edge runtime) verifica el JWT de la cookie en cada
   petición; sin token redirige a `/login`.
 - Rutas de la API (existencias, recepciones, salidas, kardex, reposición,
   asistente, auditoría) se sirven a través del proxy
-  `/api/proxy/[...path]` que reenvía con `Authorization: Bearer <token>`.
+  `/api/proxy/[...path]` que reenvía con `Authorization: Bearer <token>`,
+  cuerpo, `content-type` e `idempotency-key`; propaga `Idempotent-Replay`,
+  limpia la cookie si la API responde `401` y devuelve `502
+  API_NO_DISPONIBLE` si la API no responde.
+- `next.config.ts` carga el `.env` de la raíz del monorepo con `dotenv`
+  (`override: false`), y `scripts/start-standalone.mjs` hace lo mismo al
+  arrancar el servidor standalone, copia `.next/static`/`public` y usa
+  `WEB_PORT` (default 3000) para no chocar con `PORT=4000` de la API.
 - Logout en `POST /api/auth/logout` borra la cookie.
 
 ### 5.2 Arquitectura de componentes
@@ -286,7 +336,9 @@ Stack: Next.js 15 (App Router), React 19, TypeScript; `output: standalone`;
   (`simularPerdida`) para probar la recuperación con
   `GET /api/movimientos/:idMov`
   (en la demo el cliente genera un error simulado tipo `TIEMPO_AGOTADO`
-  con código 504 y el flujo de recuperación se ejecuta igual).
+  con código 504 y el flujo de recuperación se ejecuta igual), la idempotencia
+  de emisión de OC con `idMov` y los snapshots históricos de cada movimiento
+  (`resultadoSnapshot`).
 - `src/lib/demo-asistente.ts` implementa las mismas respuestas de consulta.
 
 ## 6. Base de datos (`supabase/`)
@@ -295,25 +347,39 @@ Migrations (en `supabase/migrations`):
 
 1. `20261218000100_esquema_operativo.sql` — tablas del dominio: productos,
    unidades de medida, ubicaciones, proveedores, usuarios/roles, saldos por
-   ubicación, parámetros de reposición, órdenes de compra y sus líneas,
-   alertas de stock bajo, discrepancias de inventario, eventos de
-   auditoría, kardex; tipos numéricos `NUMERIC(12,3)`; claves y
-   constraints; índices (incluido el índice compuesto
-   `(id_oc, num_linea, sku)`).
-2. `20261218000200_kardex_inmutable_auditoria_rls.sql` — kardex
-   append-only (prohibición de UPDATE/DELETE sobre el kardex) y políticas
-   RLS: se niegan acceso a `anon` y `authenticated`; solo los roles
-   aplicables (servidor de la API con su rol de servicio) acceden.
-3. `20261218000300_vistas_consulta.sql` — vistas de consulta.
+   ubicación, parámetros de reposición, órdenes de compra (con
+   `id_mov_origen` único para idempotencia) y sus líneas, alertas de stock
+   bajo, discrepancias de inventario, eventos de auditoría, kardex y
+   `movimientos_resultados` (snapshot JSONB del resultado); tipos numéricos
+   `NUMERIC(12,3)`; claves y constraints; índices (incluido el índice
+   compuesto `idx_movimientos_oc_linea_sku (id_oc, num_linea, sku)`).
+2. `20261218000200_kardex_inmutable_auditoria_rls.sql` — roles `anon`,
+   `authenticated` y `service_role` creados condicionalmente; kardex y
+   auditoría append-only (triggers que prohíben UPDATE/DELETE y TRUNCATE);
+   RLS habilitado en todas las tablas (incluida `movimientos_resultados`) y
+   deny por defecto para `anon`/`authenticated`; revocación de privilegios
+   sobre tablas y secuencias a `PUBLIC`, `anon` y `authenticated` (sin revocar
+   `service_role`, que conserva `BYPASSRLS`).
+3. `20261218000300_vistas_consulta.sql` — vista `v_existencias` con
+   `security_invoker = true` y permisos revocados a `PUBLIC`, `anon` y
+   `authenticated`.
 
-`supabase/seed.sql` crea los roles condicionalmente, usuarios de ejemplo
-( contraseñas en texto plano solo para desarrollo, hash scrypt), ubicación
-`BC-01`, productos, proveedores, parámetros de reposición, órdenes de
-compra y kardex (9 movimientos), alerta de stock bajo activa en CEM-001 y
-una discrepancia de TUB-004 en revisión física.
+Las migraciones y el seed no incluyen `BEGIN`/`COMMIT`: la transacción la
+envuelven `migrate.ts`, `seed.ts` y `tests/helpers/entorno.ts`.
+
+`supabase/seed.sql` carga usuarios de ejemplo (contraseñas con hash scrypt),
+ubicación `BC-01`, productos, proveedores, parámetros de reposición, órdenes
+de compra y kardex (9 movimientos), alerta de stock bajo activa en CEM-001 y
+una discrepancia de TUB-004 en revisión física. Se niega a ejecutarse en
+producción salvo `FORCE_SEED=1`.
+
+`supabase/init.sql` contiene **solo las tres migraciones** (esquema) para un
+entorno real/Supabase; `supabase/init-demo.sql` contiene migraciones + seed
+para demos o desarrollo (nunca en producción). Ambos se pueden ejecutar en el
+SQL editor de Supabase sin transacciones anidadas.
 
 Importante: el cliente web nunca usa `service_role`; todas las escrituras
-van por la API (que usa su propio rol).
+van por la API (que usa su propio rol propietario/BYPASSRLS).
 
 ## 7. Reglas de negocio en resumen
 
@@ -328,41 +394,62 @@ Ver `README.md` (resumen) y `docs/API.md` (contrato). Los puntos críticos:
 - Alertas de stock bajo: se activan cuando el producto tiene umbral y el
   disponible para venta está en o por debajo del umbral (sin alerta
   activa); se resuelven cuando el disponible supera el umbral.
+- Idempotencia y snapshots: recepciones/salidas y emisión de OC aceptan
+  `idMov`; mismo payload → replay `200` (`Idempotent-Replay: true`), distinto
+  → `409 ID_MOVIMIENTO_CONFLICTO`; recuperación y replay devuelven el estado
+  histórico guardado en `movimientos_resultados`.
+- Asistente: respuestas deterministas con datos registrados; capa de IA
+  opcional solo reformula respuestas `CONSULTA` con fallback determinista.
 - Reposición: posición = disponible para venta + en tránsito − reservado;
   punto de pedido = demanda × plazo de entrega + stock de seguridad;
   nivel objetivo = punto de pedido + demanda × cobertura adicional; si
   la posición supera el punto de pedido no se compra; si no, la cantidad
   sugerida es la brecha llevada al lote mínimo y redondeada al múltiplo.
-  Faltan datos → `DATOS_INCOMPLETOS` (sin estimar).
+  Faltan datos → `DATOS_INCOMPLETOS` (sin estimar; equivalente conceptual a
+  `PENDIENTE_DATO` en el mockup, sin renombrar el estado funcional).
 - Discrepancias: conteo ≠ saldo abre revisión; `AJUSTAR` genera ajuste
   auditado por la diferencia y libera la revisión; `MANTENER` solo libera;
   la segunda resolución → 409 `REVISION_YA_RESUELTA`.
 
 ## 8. Pruebas
 
-- `@construmax/domain`: `src/reposicion.test.ts` (motor de reposición,
-  datos faltantes, redondeos).
-- `apps/web`: `src/lib/demo-client.test.ts` (36 pruebas): paridad de datos
-  con la API, matriz de roles, emisión de órdenes, recepciones parciales,
-  alertas, transiciones de orden, idempotencia, recuperación de salida perdida,
-  kardex/filtros, conteos, discrepancias, reposición/simulador, asistente y
-  control de rol/reset de la demo.
-- `apps/api`: 80 pruebas (unitarias: validación y seguridad; integración:
-  auth/RBAC, concurrencia con bloqueos, idempotencia, recepciones parciales,
-  salidas, reposición, discrepancias y asistente).
+- `@construmax/domain`: `src/reposicion.test.ts` (14 pruebas: motor de
+  reposición, datos faltantes, redondeos, etiquetas, roles y formato).
+- `apps/web`: 80 pruebas en 7 archivos: `demo-client.test.ts` (paridad de
+  datos con la API, matriz de roles, emisión de órdenes, recepciones
+  parciales, alertas, transiciones de orden, idempotencia de movimientos y de
+  OC, snapshots, recuperación de salida perdida, kardex/filtros, conteos,
+  discrepancias, reposición/simulador, asistente y control de rol/reset de la
+  demo), `jwt-web.test.ts`, `session.test.ts`, `middleware.test.ts`,
+  `api-client.test.ts`, `__tests__/login-route.test.ts` y
+  `__tests__/proxy-route.test.ts`.
+- `apps/api`: 121 pruebas en 17 archivos (44 unitarias: validación, seguridad,
+  entorno/SSL, errores de unicidad, asistente/IA; 77 de integración:
+  auth/RBAC, concurrencia con bloqueos, idempotencia de movimientos y OC,
+  snapshots, integridad append-only/RLS/revokes, recepciones parciales,
+  salidas, reposición, discrepancias, asistente y flujo E2E completo).
+
+Total: 215 pruebas. La matriz detallada M01–M06 / I01–I07 está en
+`docs/PRUEBAS.md`.
 
 Comandos: `npm run typecheck`, `npm test`, `npm run test:unit`,
-`npm run test:integration`.
+`npm run test:integration`, `npm run build`.
 
 ## 9. Notas de integración y correcciones realizadas
 
-- Con `output: standalone` en Next.js, `next start` emite un aviso: para
-  producción usar `node apps/web/.next/standalone/apps/web/server.js` con
-  `PORT` y `HOSTNAME` en el entorno, y copiar `.next/static` a
-  `.next/standalone/apps/web/.next/static` (no hay carpeta `public`).
-- Next.js no carga el `.env` de la raíz; las variables de la web
-  (`JWT_SECRET`, `API_URL`, `ENABLE_DEMO`, `COOKIE_SECURE`) deben estar en el
-  entorno del proceso de la web.
+- Con `output: standalone` en Next.js, `next start` emite un aviso. Para
+  producción use `npm run start:web` (`scripts/start-standalone.mjs`), que
+  carga el `.env` de la raíz, copia `.next/static`/`public` al directorio
+  standalone y usa `WEB_PORT`/`HOSTNAME`. También puede ejecutarse
+  directamente `node apps/web/.next/standalone/apps/web/server.js` con las
+  variables en el entorno.
+- `next.config.ts` y `scripts/start-standalone.mjs` cargan el `.env` de la
+  raíz (sin sobrescribir variables ya exportadas). `PORT` pertenece a la API;
+  la web standalone usa `WEB_PORT` (default 3000).
+- El login route endurecido devuelve `502 RESPUESTA_API_INVALIDA` si la API
+  responde OK sin token, `502 API_NO_DISPONIBLE` si no responde y hace
+  passthrough de errores de la API; el proxy limpia la cookie en `401` y
+  reenvía `Idempotent-Replay`.
 - Corrección de UI detectada durante la verificación manual: el
   `AuditDrawer` se renderizaba siempre para roles con acceso a auditoría
   (aunque `abierto` fuera false). Ahora solo se monta el portal cuando

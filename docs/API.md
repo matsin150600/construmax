@@ -50,15 +50,18 @@ Sondas de salud: `/healthz` responde `200` con
 | GET | `/api/existencias` | sesión | `q` (texto, opcional) | Productos con saldo lógico, en revisión física, disponible para venta, reservado, en tránsito, umbral crítico y bandera de alerta. |
 | GET | `/api/ordenes-compra` | sesión | — | Todas las órdenes con sus líneas y avance de recepción. |
 | GET | `/api/movimientos` | sesión | `limite` (default 100), `sku`, `tipo` (`RECEPCION`, `SALIDA`, `AJUSTE_POSITIVO`, `AJUSTE_NEGATIVO`) | Kardex (append-only). |
-| GET | `/api/movimientos/:idMov` | sesión | — | Recupera una operación por su identificador (usar tras pérdida de respuesta). |
-| POST | `/api/asistente/consulta` | sesión | — | `{ "pregunta": "…" }`. Responde solo con datos registrados. |
+| GET | `/api/movimientos/:idMov` | sesión | — | Recupera una operación por su identificador (usar tras pérdida de respuesta). Devuelve el resultado histórico guardado en `movimientos_resultados`; los movimientos legacy sin snapshot se calculan con el estado vigente. |
+| POST | `/api/asistente/consulta` | sesión | — | `{ "pregunta": "…" }`. Responde solo con datos registrados. Si la capa de IA opcional está configurada y la consulta es de tipo `CONSULTA`, la respuesta puede incluir `origen: "IA"`; ante error/timeout/JSON inválido devuelve el texto determinista. |
 
 ## 3. Órdenes de compra y proveedores
 
 | Método | Ruta | Autenticación | Rol | Descripción |
 | --- | --- | --- | --- | --- |
-| POST | `/api/ordenes-compra` | sesión | COMPRAS, ADMIN | Emite una orden en estado `EMITIDA`. Body: `{ "idProveedor": 1, "observacion"?: "…", "lineas": [{ "sku": "CEM-001", "cantidad": 25, "precioUnitario": 28.5 }] }`. Al menos una línea, máximo 30 líneas; el mismo SKU no puede repetirse en la orden. |
+| POST | `/api/ordenes-compra` | sesión | COMPRAS, ADMIN | Emite una orden en estado `EMITIDA`. Body: `{ "idMov"?: "OC-2026-0007", "idProveedor": 1, "observacion"?: "…", "lineas": [{ "sku": "CEM-001", "cantidad": 25, "precioUnitario": 28.5 }] }`. Al menos una línea, máximo 30 líneas; el mismo SKU no puede repetirse en la orden. |
 | GET | `/api/proveedores` | sesión | COMPRAS, ADMIN | Lista proveedores. |
+
+La emisión de OC es idempotente cuando se envía `idMov` (ver 4.5). La orden
+devuelta incluye `idMovOrigen` (el `idMov` usado, o `null` si no se envió).
 
 ## 4. Recepciones y salidas (escrituras idempotentes)
 
@@ -97,8 +100,9 @@ Body (DTO validado):
 Si se reenvía el mismo `idMov` **con el mismo payload** (`RECEPCION`,
 `idOc`, `numLinea`, `cantidad` iguales), la API responde `200` con la
 cabecera `Idempotent-Replay: true` y el cuerpo incluye `replay: true`; no se
-crea un movimiento nuevo. Si el mismo `idMov` se usa con otro payload, se
-responde `409 ID_MOVIMIENTO_CONFLICTO`.
+crea un movimiento nuevo y se devuelve el resultado histórico del snapshot
+original. Si el mismo `idMov` se usa con otro payload, se responde
+`409 ID_MOVIMIENTO_CONFLICTO`.
 
 ### 4.3 `POST /api/salidas`
 
@@ -125,7 +129,27 @@ GET /api/movimientos/REC-20261218-R6MQDA
 ```
 
 devuelve el movimiento registrado (`recuperado: true`) sin volver a
-ejecutar la operación.
+ejecutar la operación. Si el movimiento tiene snapshot en
+`movimientos_resultados`, devuelve exactamente el resultado original
+(saldos, disponible, estado/pendientes de la OC y alertas de ese momento).
+
+### 4.5 Idempotencia de emisión de órdenes de compra
+
+`POST /api/ordenes-compra` acepta `idMov` opcional:
+
+- Primera emisión con un `idMov` nuevo → `201` con la orden creada
+  (`idMovOrigen` igual al `idMov` normalizado).
+- Reintento con el mismo `idMov` y el mismo contenido (proveedor,
+  observación y líneas: SKU, cantidad y precio en el mismo orden) → `200` con
+  la cabecera `Idempotent-Replay: true`, `replay: true` y la orden original;
+  no se crea otra orden, no se consume correlativo y no se duplica la
+  auditoría de emisión.
+- Mismo `idMov` con contenido distinto → `409 ID_MOVIMIENTO_CONFLICTO` con
+  detalle `{ idMov, idOc }`.
+- Sin `idMov` cada petición crea una orden nueva con `idMovOrigen: null`.
+- La emisión usa un lock de asesoría por `idMov` y la restricción única
+  `uq_oc_id_mov_origen`, por lo que peticiones concurrentes con el mismo
+  identificador producen una única orden (`201`) y replays (`200`).
 
 ## 5. Conteos y revisiones físicas
 
@@ -161,7 +185,7 @@ S     = s + demanda diaria * cobertura adicional
 
 - Si P > s → `NO_REQUIERE_COMPRA`, cantidad 0, prioridad `NINGUNA`.
 - Si P <= s → brecha = max(0, S - P); cantidad = ceil(max(brecha, loteMinimo) / múltiplo) * múltiplo; prioridad `CRITICA` si P <= umbral crítico, si no `ALTA`.
-- Si falta algún parámetro (o la posición es inválida) → estado `DATOS_INCOMPLETOS` con la lista de campos faltantes (`faltantes`: [{ campo, etiqueta }]) y mensaje; no se estima nada.
+- Si falta algún parámetro (o la posición es inválida) → estado `DATOS_INCOMPLETOS` con la lista de campos faltantes (`faltantes`: [{ campo, etiqueta }]) y mensaje; no se estima nada. `DATOS_INCOMPLETOS` es el equivalente conceptual a `PENDIENTE_DATO` en la nomenclatura del mockup; el estado funcional no se renombra.
 
 ## 7. Auditoría (solo ADMIN)
 
@@ -196,7 +220,8 @@ Catálogo completo:
 | 404 | `LINEA_NO_ENCONTRADA` | Línea inexistente en recepción. |
 | 404 | `PRODUCTO_NO_ENCONTRADO` | Producto/sku inexistente. |
 | 404 | `RUTA_NO_ENCONTRADA` | Ruta no definida. |
-| 409 | `ID_MOVIMIENTO_CONFLICTO` | `idMov` repetido con otro payload. |
+| 409 | `ID_MOVIMIENTO_CONFLICTO` | `idMov` repetido con otro payload (recepción, salida u OC). |
+| 409 | `CONFLICTO_UNICIDAD` | Otra violación de unicidad no clasificada. |
 | 409 | `REVISION_ABIERTA` | Operación que requiere revisión ya abierta. |
 | 409 | `REVISION_YA_RESUELTA` | Segunda resolución de la misma discrepancia. |
 | 409 | `TRANSICION_INVALIDA` | Transición de estado de orden no permitida. |

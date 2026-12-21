@@ -28,11 +28,14 @@ construmax/
 │   └── domain/             # @construmax/domain (tipos, etiquetas, reposición)
 ├── supabase/
 │   ├── migrations/         # esquema (3 archivos)
-│   └── seed.sql            # datos de ejemplo (roles, productos, órdenes, kardex)
+│   ├── seed.sql            # datos de ejemplo (roles, productos, órdenes, kardex)
+│   ├── init.sql            # solo esquema (para Supabase / producción)
+│   └── init-demo.sql       # esquema + datos de ejemplo (solo demo/desarrollo)
 ├── docs/
+│   ├── ARCHITECTURE.md, API.md, DEPLOYMENT.md, PRUEBAS.md
 │   └── reference/index.html
 ├── maqueta_documentacion/  # HTML de referencia visual
-└── deploy/                 # artefactos de despliegue (pendientes de materializar)
+└── deploy/                 # Dockerfiles, docker-compose, nginx, systemd y backup
 ```
 
 ## Stack
@@ -77,6 +80,18 @@ docker run -d --name construmax-pg -p 5433:5432 \
    - `JWT_SECRET` con al menos 32 caracteres (compartido por API y web)
    - `API_URL=http://localhost:4000` (para la web)
    - `ENABLE_DEMO=true` (para habilitar `/demo`)
+   - Opcionales: `DIRECT_URL` (conexión para migraciones/semillas; si falta se
+     usa `DATABASE_URL`), `DB_SSL=auto|require|disable` (por defecto `auto`,
+     activa TLS en hosts de Supabase o con `sslmode=require`) y las variables
+     `AI_*` del asistente (capa de IA opcional; sin `AI_API_KEY` el asistente
+     es 100 % determinista).
+
+   En **Supabase**, use el *transaction pooler* (puerto 6543, IPv4) en
+   `DATABASE_URL` para la API y el *session pooler* (puerto 5432, IPv4) en
+   `DIRECT_URL` para migrar/sembrar; el host directo
+   `db.<ref>.supabase.co` es IPv6-only en planes gratuitos. Ejecute
+   `supabase/init.sql` (solo esquema) o `supabase/init-demo.sql` (esquema +
+   demo, nunca en producción). Ver `supabase/README.md`.
 
 3. Aplique migraciones y datos de ejemplo:
 
@@ -85,7 +100,8 @@ docker run -d --name construmax-pg -p 5433:5432 \
    ```
 
    Esto aplica las migraciones de `supabase/migrations` a la base `construmax`
-   (creada si no existe) y siembra los datos de ejemplo.
+   (creada si no existe) y siembra los datos de ejemplo. `npm run db:seed` se
+   niega a ejecutarse con `NODE_ENV=production` salvo `FORCE_SEED=1`.
 
 4. Construya los paquetes:
 
@@ -97,15 +113,15 @@ docker run -d --name construmax-pg -p 5433:5432 \
 
    ```bash
    npm run start:api   # http://localhost:4000 (salud: /healthz, /readyz, /api/salud)
-   npm run start:web   # http://localhost:3000
+   npm run start:web   # http://localhost:3000 (WEB_PORT)
    ```
 
-   Nota: con `output: standalone` en Next.js, `next start` emite el aviso
-   *"does not work with output: standalone"*. Para producción use el servidor
-   standalone: `node apps/web/.next/standalone/apps/web/server.js` con
-   `PORT` y `HOSTNAME` en el entorno (y copiando `.next/static` a
-   `.next/standalone/apps/web/.next/static` si necesita assets estáticos).
-   Ver `docs/DEPLOYMENT.md`.
+   `npm run start:web` ejecuta `apps/web/scripts/start-standalone.mjs`, que
+   carga el `.env` de la raíz (sin sobrescribir variables ya exportadas),
+   copia `.next/static` y `public/` dentro del build standalone y usa
+   `WEB_PORT` (por defecto 3000) para no chocar con el `PORT=4000` de la API.
+   En producción use `WEB_PORT`, `HOSTNAME` y `API_URL` en el entorno del
+   servicio. Ver `docs/DEPLOYMENT.md`.
 
 ### Cuentas de ejemplo (rol, usuario / contraseña)
 
@@ -146,20 +162,33 @@ la demostración nunca se mezclan con los datos en línea.
 | `npm run db:reset` | Migración + seed (borra y recrea el esquema público) |
 
 Los tests de integración de la API se ejecutan contra `construmax_test`
-(creación/eliminación del esquema `public` por archivo de test) y la
-limitación de login es de 30 intentos cada 15 minutos.
+(configurable con `TEST_DATABASE_URL`; la base se crea si no existe y se
+recrea el esquema `public` por archivo de test) y la limitación de login es
+de 30 intentos cada 15 minutos.
 
 ## Pruebas
 
-- `@construmax/domain`: 14 pruebas (motor de reposición, formataje, etiquetas, roles).
-- `apps/web`: 36 pruebas del motor de demostración (paridad con la API, RBAC, idempotencia, recuperación de salida perdida, reposición, asistente, auditoría).
-- `apps/api`: 80 pruebas (unitarias de seguridad y validación; integración: auth/RBAC, concurrencia y bloqueos ACID, idempotencia, recepciones parciales, salidas, conteos/revisiones, reposición, discrepancias, asistente).
+- `@construmax/domain`: 14 pruebas (motor de reposición, formateo, etiquetas, roles).
+- `apps/web`: 80 pruebas (motor de demostración con paridad API, RBAC,
+  idempotencia de movimientos y OC, snapshots, recuperación de salida perdida,
+  reposición, asistente, auditoría; JWT/sesión/middleware; login y proxy de
+  Next; cliente HTTP).
+- `apps/api`: 121 pruebas (44 unitarias: validación, seguridad, entorno/SSL,
+  errores de unicidad, asistente/IA; 77 de integración: auth/RBAC,
+  concurrencia y bloqueos ACID, idempotencia de movimientos y de OC,
+  snapshots históricos, integridad append-only/RLS/revokes, recepciones
+  parciales, salidas, conteos/revisiones, reposición, discrepancias,
+  asistente y flujo E2E completo).
+
+Total: **215 pruebas** (138 unitarias + 77 de integración). La matriz
+detallada M01–M06 / I01–I07 está en `docs/PRUEBAS.md`.
 
 Ejecución completa:
 
 ```bash
 npm run typecheck
 npm test
+npm run build
 ```
 
 ## Reglas de negocio resumidas
@@ -171,13 +200,23 @@ npm test
   de la orden y el saldo;
   la cantidad debe ser mayor que zero y no superar el pendiente; el estado de
   la orden avanza `EMITIDA → PARCIAL → CERRADA`.
-- Idempotencia: las escrituras de recepción/salida se identifican por
-  `idMov`; repetir el mismo identificador con el mismo payload responde
-  `200` con cabecera `Idempotent-Replay: true` y `replay: true`; con un
-  payload distinto responde `409 ID_MOVIMIENTO_CONFLICTO`. La recuperación
-  tras pérdida de respuesta se hace con `GET /api/movimientos/:idMov`.
+- Idempotencia: las escrituras de recepción/salida y la emisión de órdenes
+  de compra aceptan un `idMov` opcional. Repetir el mismo identificador con
+  el mismo payload responde `200` con cabecera `Idempotent-Replay: true` y
+  `replay: true` (la primera emisión de OC responde `201`); con un payload
+  distinto responde `409 ID_MOVIMIENTO_CONFLICTO`. El correlativo de OC no
+  se consume en un replay. La recuperación tras pérdida de respuesta se hace
+  con `GET /api/movimientos/:idMov`.
+- Snapshots históricos: cada movimiento guarda su resultado original en
+  `movimientos_resultados`; el replay y la recuperación devuelven el estado
+  de la orden, saldo, disponible y alertas de ese momento aunque los datos
+  vigentes hayan cambiado después.
 - El kardex es **append-only** (no se edita ni elimina); las correcciones se
   registran como ajustes auditados (`AJU-…`).
+- El asistente responde siempre con datos registrados (determinista). La
+  capa de IA es opcional (`AI_API_URL`, `AI_API_KEY`, `AI_MODEL`,
+  `AI_TIMEOUT_MS`): solo reformula respuestas `CONSULTA` ya calculadas y cae
+  al texto determinista ante error, timeout o JSON inválido.
 - Todos los números usan precisión de 3 decimales (`NUMERIC(12,3)`).
 - Las alertas de stock bajo se activan cuando el disponible para venta está en
   o por debajo del umbral (y no hay alerta activa) y se resuelven cuando el
@@ -192,7 +231,8 @@ npm test
   cobertura adicional; si la posición supera el punto de pedido no se
   compra; si no, la cantidad sugerida es la brecha llevada al lote mínimo y
   redondeada al múltiplo. Con datos faltantes devuelve `DATOS_INCOMPLETOS`
-  sin estimar.
+  sin estimar (equivalente conceptual a `PENDIENTE_DATO` en la nomenclatura
+  del mockup; el estado funcional no se renombra).
 - La UI muestra solo etiquetas de negocio; nunca los códigos internos del
   mockup (P1–P7, RN-01, CU-03, RF-16, 3FN, UML-01, DISC-003, E02–E08).
 
@@ -202,6 +242,7 @@ npm test
 - `docs/ARCHITECTURE.md` — arquitectura, módulos, flujos y reglas.
 - `docs/API.md` — contrato de la API (endpoints, DTOs, errores, idempotencia).
 - `docs/DEPLOYMENT.md` — despliegue (Docker, nginx, systemd) y variables de entorno.
+- `docs/PRUEBAS.md` — plan de pruebas, matriz M01–M06 / I01–I07 y comandos.
 - `supabase/README.md` — base de datos: migraciones, RLS, roles y seguridad.
 - `maqueta_documentacion/INFORME_CONTINUIDAD.md` — registro de todo lo hecho
   y lo pendiente para continuar el proyecto.

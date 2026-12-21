@@ -33,6 +33,7 @@ export const salidaSchema = z.object({
 export type SalidaDto = z.infer<typeof salidaSchema>;
 
 export const nuevaOrdenSchema = z.object({
+  idMov: idMovimientoSchema.optional(),
   idProveedor: z
     .number({ error: 'Debe seleccionar un proveedor.' })
     .int('El proveedor no es válido.')

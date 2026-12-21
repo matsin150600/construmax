@@ -7,7 +7,7 @@ import { aTresDecimales, dec, fmt } from '../../lib/numeros';
 import { registrarEvento, registrarEventoAislado } from '../auditoria/auditoria.repo';
 import { evaluarAlertasStock } from '../inventario/alertas.helpers';
 import { obtenerUbicacionPrincipal } from '../inventario/ubicaciones.repo';
-import { obtenerMovimientoResultado } from './movimientos.repo';
+import { guardarResultadoMovimiento, obtenerMovimientoResultado } from './movimientos.repo';
 import type { SalidaDto } from '../recepciones/recepciones.schemas';
 
 interface FilaExistente {
@@ -178,6 +178,7 @@ export async function registrarSalida(
 
       const resultado = await obtenerMovimientoResultado(client, idMov);
       if (!resultado) throw new Error('No se pudo recuperar la salida recién registrada.');
+      await guardarResultadoMovimiento(client, idMov, resultado);
       return { resultado, replay: false };
     });
 

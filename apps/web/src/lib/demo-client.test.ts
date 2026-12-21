@@ -1042,3 +1042,210 @@ describe('DemoClient · auditoría, cambio de rol y reinicio', () => {
     expect(acr.calculo.faltantes).toEqual([{ campo: 'plazoEntregaDias', etiqueta: 'Plazo de entrega' }]);
   });
 });
+
+describe('DemoClient · idempotencia de emisión de órdenes de compra', () => {
+  it('reintento idéntico devuelve replay sin duplicar ni consumir correlativo; contenido distinto da 409', async () => {
+    como('COMPRAS');
+    const cuerpo = {
+      idMov: 'OC-DEMO-IDEM-1',
+      idProveedor: 3,
+      observacion: 'Compra idempotente de acero',
+      lineas: [{ sku: 'ACR-002', cantidad: 5, precioUnitario: 33.333 }],
+    };
+
+    const primera = await cliente.emitirOrdenCompra(cuerpo);
+    expect(primera.idOc).toMatch(/^OC-\d{4}-\d{4}$/);
+    expect(primera.idMovOrigen).toBe('OC-DEMO-IDEM-1');
+    expect(primera.replay).toBeUndefined();
+    expect(primera.lineas[0]).toMatchObject({ numLinea: 1, sku: 'ACR-002', cantidadPendiente: 5, precioUnitario: 33.333 });
+
+    // Reintento con el mismo idMov normalizado (minúsculas) y contenido idéntico.
+    const replay = await cliente.emitirOrdenCompra({ ...cuerpo, idMov: 'oc-demo-idem-1' });
+    expect(replay).toMatchObject({
+      idOc: primera.idOc,
+      idMovOrigen: 'OC-DEMO-IDEM-1',
+      replay: true,
+      estado: 'EMITIDA',
+      emitidaEn: primera.emitidaEn,
+    });
+    expect(replay.lineas).toEqual(primera.lineas);
+
+    const ordenes = await cliente.listarOrdenesCompra();
+    expect(ordenes.filter((o) => o.idMovOrigen === 'OC-DEMO-IDEM-1')).toHaveLength(1);
+    expect(ordenes.filter((o) => o.idOc === primera.idOc)).toHaveLength(1);
+
+    // El replay no consume el correlativo: la siguiente OC usa el número siguiente.
+    const segunda = await cliente.emitirOrdenCompra({
+      idProveedor: 1,
+      lineas: [{ sku: 'CEM-001', cantidad: 1, precioUnitario: 25 }],
+    });
+    const numeroPrimera = Number(primera.idOc.split('-')[2]);
+    const numeroSegunda = Number(segunda.idOc.split('-')[2]);
+    expect(segunda.idMovOrigen).toBeNull();
+    expect(numeroSegunda).toBe(numeroPrimera + 1);
+
+    const variantes = [
+      { ...cuerpo, lineas: [{ sku: 'ACR-002', cantidad: 6, precioUnitario: 33.333 }] },
+      { ...cuerpo, lineas: [{ sku: 'ACR-002', cantidad: 5, precioUnitario: 33.334 }] },
+      { ...cuerpo, idProveedor: 1 },
+      { ...cuerpo, observacion: 'Otra observación distinta' },
+      {
+        ...cuerpo,
+        lineas: [
+          { sku: 'ACR-002', cantidad: 5, precioUnitario: 33.333 },
+          { sku: 'CEM-001', cantidad: 1, precioUnitario: 25 },
+        ],
+      },
+    ];
+    for (const variante of variantes) {
+      const conflicto = await capturarError(cliente.emitirOrdenCompra(variante));
+      expect(conflicto.codigo).toBe('ID_MOVIMIENTO_CONFLICTO');
+      expect(conflicto.status).toBe(409);
+      expect(conflicto.detalles).toEqual({ idMov: 'OC-DEMO-IDEM-1', idOc: primera.idOc });
+    }
+
+    const invalido = await capturarError(cliente.emitirOrdenCompra({ ...cuerpo, idMov: 'OC 1' }));
+    expect(invalido.codigo).toBe('DATOS_INVALIDOS');
+    expect(invalido.status).toBe(422);
+
+    // Sin idMov cada emisión crea una orden nueva.
+    const sinIdA = await cliente.emitirOrdenCompra({
+      idProveedor: 1,
+      lineas: [{ sku: 'CEM-001', cantidad: 1, precioUnitario: 25 }],
+    });
+    const sinIdB = await cliente.emitirOrdenCompra({
+      idProveedor: 1,
+      lineas: [{ sku: 'CEM-001', cantidad: 1, precioUnitario: 25 }],
+    });
+    expect(sinIdA.idOc).not.toBe(sinIdB.idOc);
+    expect(sinIdA.idMovOrigen).toBeNull();
+    expect(sinIdB.idMovOrigen).toBeNull();
+  });
+});
+
+describe('DemoClient · snapshots históricos de movimientos', () => {
+  it('recuperación y replay de una recepción conservan el estado de la OC del momento original', async () => {
+    // Recepción 1: 15 de 30 → PARCIAL con 15 pendientes.
+    const primera = await cliente.registrarRecepcion({
+      idMov: 'REC-SNAP-DEMO-1',
+      idOc: 'OC-2026-0001',
+      numLinea: 1,
+      cantidad: 15,
+    });
+    expect(primera).toMatchObject({
+      saldoAnterior: 8,
+      saldoPosterior: 23,
+      disponibleVenta: 23,
+      estadoOrdenCompra: 'PARCIAL',
+      pendienteLinea: 15,
+      pendienteOrden: 15,
+      alertasResueltas: 1,
+    });
+
+    // Recepción 2: completa las 15 restantes → CERRADA. El estado vigente ya cambió.
+    const segunda = await cliente.registrarRecepcion({
+      idMov: 'REC-SNAP-DEMO-2',
+      idOc: 'OC-2026-0001',
+      numLinea: 1,
+      cantidad: 15,
+    });
+    expect(segunda).toMatchObject({
+      saldoAnterior: 23,
+      saldoPosterior: 38,
+      estadoOrdenCompra: 'CERRADA',
+      pendienteLinea: 0,
+      pendienteOrden: 0,
+    });
+
+    const recuperado = await cliente.recuperarMovimiento('REC-SNAP-DEMO-1');
+    expect(recuperado).toMatchObject({
+      idMov: 'REC-SNAP-DEMO-1',
+      recuperado: true,
+      saldoAnterior: 8,
+      saldoPosterior: 23,
+      disponibleVenta: 23,
+      estadoOrdenCompra: 'PARCIAL',
+      pendienteLinea: 15,
+      pendienteOrden: 15,
+      alertasResueltas: 1,
+    });
+    expect(recuperado.replay).toBeUndefined();
+
+    const replay = await cliente.registrarRecepcion({
+      idMov: 'REC-SNAP-DEMO-1',
+      idOc: 'OC-2026-0001',
+      numLinea: 1,
+      cantidad: 15,
+    });
+    expect(replay).toMatchObject({
+      idMov: 'REC-SNAP-DEMO-1',
+      replay: true,
+      saldoAnterior: 8,
+      saldoPosterior: 23,
+      disponibleVenta: 23,
+      estadoOrdenCompra: 'PARCIAL',
+      pendienteLinea: 15,
+      pendienteOrden: 15,
+      alertasResueltas: 1,
+    });
+
+    // El saldo actual y el kardex no se alteran al recuperar o reproducir.
+    expect((await cliente.listarExistencias()).items.find((i) => i.sku === 'CEM-001')!.saldoLogico).toBe(38);
+    const movimientos = await cliente.listarMovimientos({ limite: 200 });
+    expect(movimientos.filter((m) => m.idMov.startsWith('REC-SNAP-DEMO-'))).toHaveLength(2);
+  });
+
+  it('recuperación y replay de una salida conservan disponible y alertas del momento original', async () => {
+    // ALM-016: saldo 60, umbral 8. Salida de 53 → disponible 7 y activa alerta.
+    const primera = await cliente.registrarSalida({ idMov: 'SAL-SNAP-DEMO-1', sku: 'ALM-016', cantidad: 53 });
+    expect(primera).toMatchObject({
+      saldoAnterior: 60,
+      saldoPosterior: 7,
+      disponibleVenta: 7,
+      alertasActivadas: 1,
+      alertasResueltas: 0,
+    });
+
+    const segunda = await cliente.registrarSalida({ idMov: 'SAL-SNAP-DEMO-2', sku: 'ALM-016', cantidad: 7 });
+    expect(segunda).toMatchObject({ saldoPosterior: 0, disponibleVenta: 0, alertasActivadas: 0 });
+
+    const recuperado = await cliente.recuperarMovimiento('SAL-SNAP-DEMO-1');
+    expect(recuperado).toMatchObject({
+      idMov: 'SAL-SNAP-DEMO-1',
+      recuperado: true,
+      tipo: 'SALIDA',
+      saldoAnterior: 60,
+      saldoPosterior: 7,
+      disponibleVenta: 7,
+      alertasActivadas: 1,
+    });
+
+    const replay = await cliente.registrarSalida({ idMov: 'SAL-SNAP-DEMO-1', sku: 'ALM-016', cantidad: 53 });
+    expect(replay).toMatchObject({
+      replay: true,
+      saldoPosterior: 7,
+      disponibleVenta: 7,
+      alertasActivadas: 1,
+    });
+    expect((await cliente.listarExistencias()).items.find((i) => i.sku === 'ALM-016')!.saldoLogico).toBe(0);
+  });
+
+  it('los movimientos de la semilla sin snapshot se recuperan con el cálculo vigente', async () => {
+    const recuperado = await cliente.recuperarMovimiento('REC-2026-0005');
+    expect(recuperado).toMatchObject({
+      idMov: 'REC-2026-0005',
+      recuperado: true,
+      tipo: 'RECEPCION',
+      idOc: 'OC-2026-0002',
+      numLinea: 1,
+      sku: 'TUB-004',
+      cantidad: 12,
+      saldoAnterior: 4,
+      saldoPosterior: 16,
+      disponibleVenta: 13,
+      estadoOrdenCompra: 'PARCIAL',
+      pendienteLinea: 18,
+      pendienteOrden: 18,
+    });
+  });
+});

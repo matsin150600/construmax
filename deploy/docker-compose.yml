@@ -1,0 +1,72 @@
+name: construmax
+
+# Uso desde la raíz del monorepo:
+#   docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+# El servicio db aplica supabase/init.sql (solo esquema). Para datos de demo:
+#   docker compose --env-file .env -f deploy/docker-compose.yml exec \
+#     -e FORCE_SEED=1 api node apps/api/dist/scripts/seed.js
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-construmax}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - construmax_pgdata:/var/lib/postgresql/data
+      - ../supabase/init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-construmax}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-construmax}
+      DB_SSL: disable
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET en el .env raíz}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-480}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY: 1
+      AI_API_URL: ${AI_API_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-8000}
+    ports:
+      - "${API_PORT:-4000}:4000"
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      WEB_PORT: 3000
+      HOSTNAME: 0.0.0.0
+      API_URL: http://api:4000
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET en el .env raíz}
+      ENABLE_DEMO: ${ENABLE_DEMO:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  construmax_pgdata:

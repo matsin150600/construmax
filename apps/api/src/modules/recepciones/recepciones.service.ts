@@ -6,7 +6,7 @@ import { errores, esHttpError } from '../../lib/errors';
 import { aTresDecimales, dec, fmt } from '../../lib/numeros';
 import { registrarEvento, registrarEventoAislado } from '../auditoria/auditoria.repo';
 import { evaluarAlertasStock } from '../inventario/alertas.helpers';
-import { obtenerMovimientoResultado } from '../movimientos/movimientos.repo';
+import { guardarResultadoMovimiento, obtenerMovimientoResultado } from '../movimientos/movimientos.repo';
 import type { RecepcionDto } from './recepciones.schemas';
 
 const TRANSICIONES_PERMITIDAS: Record<EstadoOrdenCompra, EstadoOrdenCompra[]> = {
@@ -286,6 +286,7 @@ export async function confirmarRecepcion(
 
       const resultado = await obtenerMovimientoResultado(client, idMov);
       if (!resultado) throw new Error('No se pudo recuperar el movimiento recién registrado.');
+      await guardarResultadoMovimiento(client, idMov, resultado);
       return { resultado, replay: false };
     });
 
