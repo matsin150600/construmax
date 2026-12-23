@@ -33,8 +33,7 @@ Conteos actuales:
 - PostgreSQL 16 accesible por `TEST_DATABASE_URL` (por defecto
   `postgres://postgres:postgres@localhost:5433/construmax_test`).
 - La base se crea automáticamente si no existe (UTF-8, `TEMPLATE template0`).
-- Cada archivo recrea el esquema `public` al inicio y aplica las migraciones
-  `0001`–`0003` y `seed.sql` dentro de una transacción; cada prueba reinicia
+- Cada archivo recrea el esquema `public` al inicio y aplica las migraciones `0001`-`0004` y `seed.sql` dentro de una transacción; cada prueba reinicia
   los datos con el seed.
 - `DB_SSL=auto` detecta TLS para Supabase o `sslmode=require`; en local usa
   conexión sin TLS. `TEST_DATABASE_URL` puede apuntar a un PostgreSQL propio

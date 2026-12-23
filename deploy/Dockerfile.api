@@ -1,27 +1,69 @@
 # syntax=docker/dockerfile:1
 # CONSTRUMAX · API Express (contexto de build: raíz del monorepo)
-FROM node:22-bookworm-slim AS build
-WORKDIR /app
+#
+# Etapas:
+#   deps       -> instala dependencias del workspace (incluye dev para compilar)
+#   build      -> compila @construmax/api con tsup (empaqueta @construmax/domain
+#                 mediante noExternal; también genera dist/scripts/migrate|seed)
+#   prod-deps  -> solo dependencias de producción de @construmax/api
+#   runtime    -> dist + node_modules de producción + migraciones/seed; usuario node
+#
+# El contenedor ejecuta las migraciones pendientes (0001-0004) con tabla
+# migraciones_aplicadas antes de arrancar la API. Use RUN_MIGRATIONS=false para
+# omitirlo (p. ej. si las migraciones se gestionan fuera del contenedor).
 
+FROM node:22-bookworm-slim AS deps
+WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/domain/package.json packages/domain/package.json
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 RUN npm ci
 
+FROM node:22-bookworm-slim AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/package.json /app/package-lock.json ./
+COPY --from=deps /app/packages/domain/package.json packages/domain/package.json
+COPY --from=deps /app/apps/api/package.json apps/api/package.json
+COPY --from=deps /app/apps/web/package.json apps/web/package.json
 COPY packages/domain packages/domain
 COPY apps/api apps/api
-COPY supabase supabase
-RUN npm run build -w @construmax/api \
-  && npm prune --omit=dev
+RUN npm run build -w @construmax/api
+
+FROM node:22-bookworm-slim AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/domain/package.json packages/domain/package.json
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+# Solo dependencias de producción de la API (sin next/react/tsup/vitest).
+RUN npm ci --omit=dev --workspace @construmax/api --ignore-scripts \
+  && rm -rf /app/node_modules/@construmax \
+  && npm cache clean --force
 
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
-    PORT=4000
+    PORT=4000 \
+    SUPABASE_DIR=/app/supabase
 WORKDIR /app
-COPY --from=build --chown=node:node /app /app
+
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/package.json ./package.json
+COPY --from=build --chown=node:node /app/apps/api/package.json ./apps/api/package.json
+COPY --from=build --chown=node:node /app/apps/api/dist ./apps/api/dist
+# Migraciones con control (migraciones_aplicadas) y semillas separadas:
+#   seed.sql      -> demo (solo con FORCE_SEED=1 y NODE_ENV != production)
+#   seed_real.sql -> datos reales idempotentes (mismo contenido que sql/seed_produccion_real.sql)
+COPY --chown=node:node supabase/migrations ./supabase/migrations
+COPY --chown=node:node supabase/seed.sql ./supabase/seed.sql
+COPY --chown=node:node supabase/seed_real.sql ./supabase/seed_real.sql
+COPY --chown=node:node deploy/docker-entrypoint.api.sh /usr/local/bin/docker-entrypoint.api.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.api.sh
+
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 4000) + '/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
-CMD ["node", "apps/api/dist/server.js"]
+
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.api.sh"]

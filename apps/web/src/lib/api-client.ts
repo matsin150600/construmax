@@ -2,7 +2,10 @@ import type {
   AjusteAuditoria,
   CalculoReposicion,
   CalculoReposicionInput,
+  Categoria,
+  CategoriaInput,
   ConteoInput,
+  CrearUsuarioInput,
   Discrepancia,
   ErrorApiCuerpo,
   EventoAuditoria,
@@ -12,7 +15,9 @@ import type {
   NuevaOrdenCompraInput,
   OrdenCompra,
   ParametrosReposicion,
-  Proveedor,
+  Producto,
+  ProductoInput,
+  ProveedorDetalle,
   RecepcionInput,
   ReposicionProducto,
   RespuestaAsistente,
@@ -20,6 +25,10 @@ import type {
   ResolucionDiscrepanciaInput,
   SalidaInput,
   TipoMovimiento,
+  Ubicacion,
+  UbicacionInput,
+  ActualizarUsuarioInput,
+  UsuarioAdmin,
   UsuarioSesion,
 } from '@construmax/domain';
 
@@ -67,7 +76,22 @@ export interface ConstrumaxClient {
   obtenerSesion(): Promise<{ usuario: UsuarioSesion }>;
   listarExistencias(q?: string): Promise<ExistenciasRespuesta>;
   listarOrdenesCompra(): Promise<OrdenCompra[]>;
-  listarProveedores(): Promise<Proveedor[]>;
+  listarProveedores(): Promise<ProveedorDetalle[]>;
+  crearProveedor(input: unknown): Promise<ProveedorDetalle>;
+  actualizarProveedor(id: number, input: unknown): Promise<ProveedorDetalle>;
+  listarCategorias(): Promise<Categoria[]>;
+  crearCategoria(input: CategoriaInput): Promise<Categoria>;
+  actualizarCategoria(id: number, input: CategoriaInput): Promise<Categoria>;
+  listarProductos(): Promise<Producto[]>;
+  crearProducto(input: ProductoInput): Promise<Producto>;
+  actualizarProducto(id: number, input: ProductoInput): Promise<Producto>;
+  listarUnidades(): Promise<{ id: number; codigo: string; nombre: string }[]>;
+  listarUbicaciones(): Promise<Ubicacion[]>;
+  crearUbicacion(input: UbicacionInput): Promise<Ubicacion>;
+  actualizarUbicacion(id: number, input: UbicacionInput): Promise<Ubicacion>;
+  listarUsuarios(): Promise<UsuarioAdmin[]>;
+  crearUsuario(input: CrearUsuarioInput): Promise<UsuarioAdmin>;
+  actualizarUsuario(id: number, input: ActualizarUsuarioInput): Promise<UsuarioAdmin>;
   emitirOrdenCompra(input: NuevaOrdenCompraInput): Promise<OrdenCompra>;
   registrarRecepcion(input: RecepcionInput): Promise<MovimientoResultado>;
   registrarSalida(input: SalidaInput): Promise<MovimientoResultado>;
@@ -150,8 +174,23 @@ export class HttpConstrumaxClient implements ConstrumaxClient {
   }
 
   listarProveedores() {
-    return this.solicitar<Proveedor[]>('/proveedores');
+    return this.solicitar<ProveedorDetalle[]>('/proveedores');
   }
+  crearProveedor(input: unknown) { return this.solicitar<ProveedorDetalle>('/proveedores', { method: 'POST', body: input }); }
+  actualizarProveedor(id: number, input: unknown) { return this.solicitar<ProveedorDetalle>(`/proveedores/${id}`, { method: 'PUT', body: input }); }
+  listarCategorias() { return this.solicitar<Categoria[]>('/categorias'); }
+  crearCategoria(input: CategoriaInput) { return this.solicitar<Categoria>('/categorias', { method: 'POST', body: input }); }
+  actualizarCategoria(id: number, input: CategoriaInput) { return this.solicitar<Categoria>(`/categorias/${id}`, { method: 'PUT', body: input }); }
+  listarProductos() { return this.solicitar<Producto[]>('/productos'); }
+  crearProducto(input: ProductoInput) { return this.solicitar<Producto>('/productos', { method: 'POST', body: input }); }
+  actualizarProducto(id: number, input: ProductoInput) { return this.solicitar<Producto>(`/productos/${id}`, { method: 'PUT', body: input }); }
+  listarUnidades() { return this.solicitar<{ id: number; codigo: string; nombre: string }[]>('/unidades'); }
+  listarUbicaciones() { return this.solicitar<Ubicacion[]>('/ubicaciones'); }
+  crearUbicacion(input: UbicacionInput) { return this.solicitar<Ubicacion>('/ubicaciones', { method: 'POST', body: input }); }
+  actualizarUbicacion(id: number, input: UbicacionInput) { return this.solicitar<Ubicacion>(`/ubicaciones/${id}`, { method: 'PUT', body: input }); }
+  listarUsuarios() { return this.solicitar<UsuarioAdmin[]>('/admin/usuarios'); }
+  crearUsuario(input: CrearUsuarioInput) { return this.solicitar<UsuarioAdmin>('/admin/usuarios', { method: 'POST', body: input }); }
+  actualizarUsuario(id: number, input: ActualizarUsuarioInput) { return this.solicitar<UsuarioAdmin>(`/admin/usuarios/${id}`, { method: 'PUT', body: input }); }
 
   emitirOrdenCompra(input: NuevaOrdenCompraInput) {
     return this.solicitar<OrdenCompra>('/ordenes-compra', { method: 'POST', body: input });

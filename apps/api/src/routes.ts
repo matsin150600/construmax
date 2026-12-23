@@ -31,6 +31,8 @@ import {
   simulacionSchema,
 } from './modules/reposicion/reposicion.service';
 import { iniciarSesion, loginSchema } from './modules/auth/auth.service';
+import { crearUsuario, actualizarUsuario, listarUsuarios, crearUsuarioSchema, actualizarUsuarioSchema } from './modules/usuarios/usuarios.service';
+import { listarCategorias, crearCategoria, actualizarCategoria, listarProveedoresDetalle, crearProveedor, actualizarProveedor, listarProductos, crearProducto, actualizarProducto, listarUnidades, listarUbicaciones, crearUbicacion, actualizarUbicacion } from './modules/catalogos/catalogos.service';
 
 const existenciasQuerySchema = z.object({
   q: z.string().trim().max(80, 'El texto de búsqueda admite como máximo 80 caracteres.').optional(),
@@ -125,7 +127,45 @@ export function crearRutas(pool: Pool, config: ConfigApi, _logger: Logger): Rout
   });
 
   router.get('/proveedores', auth, requerirRol('COMPRAS', 'ADMIN'), async (_req, res) => {
-    res.json(await listarProveedores(pool));
+    res.json(await listarProveedoresDetalle(pool));
+  });
+
+  router.post('/proveedores', auth, requerirRol('COMPRAS', 'ADMIN'), async (req, res) => {
+    res.status(201).json(await crearProveedor(pool, req.body, req.usuario!));
+  });
+
+  router.put('/proveedores/:id', auth, requerirRol('COMPRAS', 'ADMIN'), async (req, res) => {
+    const id = validar(idNumericoSchema, req.params.id);
+    res.json(await actualizarProveedor(pool, id, req.body, req.usuario!));
+  });
+
+  /* --------------------------- Catalogos --------------------------- */
+
+  router.get('/categorias', auth, async (_req, res) => { res.json(await listarCategorias(pool)); });
+  router.post('/categorias', auth, requerirRol('COMPRAS', 'ADMIN'), async (req, res) => { res.status(201).json(await crearCategoria(pool, req.body, req.usuario!)); });
+  router.put('/categorias/:id', auth, requerirRol('COMPRAS', 'ADMIN'), async (req, res) => { const id = validar(idNumericoSchema, req.params.id); res.json(await actualizarCategoria(pool, id, req.body, req.usuario!)); });
+
+  router.get('/productos', auth, async (_req, res) => { res.json(await listarProductos(pool)); });
+  router.post('/productos', auth, requerirRol('COMPRAS', 'ADMIN'), async (req, res) => { res.status(201).json(await crearProducto(pool, req.body, req.usuario!)); });
+  router.put('/productos/:id', auth, requerirRol('COMPRAS', 'ADMIN'), async (req, res) => { const id = validar(idNumericoSchema, req.params.id); res.json(await actualizarProducto(pool, id, req.body, req.usuario!)); });
+
+  router.get('/unidades', auth, async (_req, res) => { res.json(await listarUnidades(pool)); });
+
+  router.get('/ubicaciones', auth, async (_req, res) => { res.json(await listarUbicaciones(pool)); });
+  router.post('/ubicaciones', auth, requerirRol('ADMIN'), async (req, res) => { res.status(201).json(await crearUbicacion(pool, req.body, req.usuario!)); });
+  router.put('/ubicaciones/:id', auth, requerirRol('ADMIN'), async (req, res) => { const id = validar(idNumericoSchema, req.params.id); res.json(await actualizarUbicacion(pool, id, req.body, req.usuario!)); });
+
+  /* -------------------- Administracion de usuarios ----------------- */
+
+  router.get('/admin/usuarios', auth, requerirRol('ADMIN'), async (_req, res) => { res.json(await listarUsuarios(pool)); });
+  router.post('/admin/usuarios', auth, requerirRol('ADMIN'), async (req, res) => {
+    const dto = validar(crearUsuarioSchema, req.body);
+    res.status(201).json(await crearUsuario(pool, dto, req.usuario!));
+  });
+  router.put('/admin/usuarios/:id', auth, requerirRol('ADMIN'), async (req, res) => {
+    const id = validar(idNumericoSchema, req.params.id);
+    const dto = validar(actualizarUsuarioSchema, req.body);
+    res.json(await actualizarUsuario(pool, id, dto, req.usuario!));
   });
 
   /* ───────────────── Recepciones, salidas y movimientos ──────────── */
@@ -201,7 +241,7 @@ export function crearRutas(pool: Pool, config: ConfigApi, _logger: Logger): Rout
 
   /* ─────────────── Auditoría (solo Supervisor / ADMIN) ───────────── */
 
-  router.get('/auditoria/discrepancias', auth, requerirRol('ADMIN'), async (_req, res) => {
+  router.get('/auditoria/discrepancias', auth, requerirRol('ADMIN', 'AUDITORIA'), async (_req, res) => {
     res.json(await listarDiscrepancias(pool));
   });
 
@@ -211,7 +251,7 @@ export function crearRutas(pool: Pool, config: ConfigApi, _logger: Logger): Rout
     res.json(await resolverDiscrepancia(pool, id, dto, req.usuario!));
   });
 
-  router.get('/auditoria/eventos', auth, requerirRol('ADMIN'), async (req, res) => {
+  router.get('/auditoria/eventos', auth, requerirRol('ADMIN', 'AUDITORIA'), async (req, res) => {
     const query = validar(eventosQuerySchema, {
       limite: textoQuery(req.query.limite) ?? '100',
       resultado: textoQuery(req.query.resultado) || undefined,
@@ -220,7 +260,7 @@ export function crearRutas(pool: Pool, config: ConfigApi, _logger: Logger): Rout
     res.json(await listarEventos(pool, query));
   });
 
-  router.get('/auditoria/ajustes', auth, requerirRol('ADMIN'), async (req, res) => {
+  router.get('/auditoria/ajustes', auth, requerirRol('ADMIN', 'AUDITORIA'), async (req, res) => {
     const limite = validar(limiteQuerySchema, textoQuery(req.query.limite) ?? '100');
     res.json(await listarAjustes(pool, limite));
   });

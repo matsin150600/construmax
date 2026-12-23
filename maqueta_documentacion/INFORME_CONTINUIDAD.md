@@ -383,3 +383,53 @@ Checklist real tras la auditoría:
 - `deploy/` (Dockerfiles, compose, nginx, systemd, backup)
 - `maqueta_documentacion/index.html`, `docs/reference/index.html`
   (referencia visual)
+
+## 10. Actualización posterior (admin/catálogos/seed real)
+
+Cambios aplicados después del estado descrito en las secciones 1-9:
+
+- **Migración 0004** (`supabase/migrations/20261218000400_admin_catalogos.sql`): agrega rol `AUDITORIA` a constraints de usuarios/auditoría; campos de administración en usuarios (`bloqueado`, `debe_cambiar_password`, `actualizado_en`); campos comerciales en proveedores (`plazo_entrega_dias`, `lote_minimo`, `condiciones`); `factor_conversion` en productos; índices de apoyo.
+- **Roles:** dominio/API/web soportan `ALMACEN, COMPRAS, VENTAS, AUDITORIA, ADMIN`. Auditoría visible para `ADMIN` y `AUDITORIA`; resolución de discrepancias y panel de administración solo `ADMIN`.
+- **API (nuevos endpoints):** `GET/POST/PUT /api/proveedores`, `GET/POST/PUT /api/categorias`, `GET/POST/PUT /api/productos`, `GET /api/unidades`, `GET/POST/PUT /api/ubicaciones`, `GET/POST/PUT /api/admin/usuarios`. RBAC en servidor y validación Zod.
+- **Usuarios admin:** crear/editar/activar-desactivar/bloquear, asignar rol, rotar contraseña/forzar cambio, auditoría de cambios. Sin borrado destructivo; sin auto-desactivación/autobloqueo/autocambio de rol; no permite dejar el sistema sin al menos un `ADMIN` activo.
+- **Catálogos:** CRUD de proveedores/productos/categorías/ubicaciones con activación/desactivación lógica y validaciones (RUC/SKU/código únicos, `409` por conflicto).
+- **Seed real independiente:** `sql/seed_produccion_real.sql` (y copia `supabase/seed_real.sql`), idempotente, sin datos demo; incluye admin inicial `admin@construmax.local` (contraseña temporal `Cambiar#2026`, `debe_cambiar_password=TRUE`).
+- **Web:** nueva ruta `/administracion` (solo ADMIN) con gestión de usuarios y catálogos maestros; navegación actualizada.
+- **Docs/init:** `supabase/init.sql` e `init-demo.sql` regenerados para incluir 0001-0004. Se actualizó `docs/API.md` y `supabase/README.md`; README/DEPLOYMENT/ARCHITECTURE/PRUEBAS quedan alineados en esta pasada.
+- **Verificación de esta actualización:** `npm run typecheck` OK (domain/api/web), `npm run test:unit -w @construmax/api` OK (44), `npm run test -w @construmax/web` OK (80), `npm run test:unit -w @construmax/domain` OK (14). No se agregaron pruebas nuevas ni se ejecutaron integraciones Docker/Supabase real en esta pasada.
+- **Pendientes vigentes:** aplicar migración 0004 en la BD activa antes de usar login/admin (error observado: columna `bloqueado` inexistente si falta migración); pruebas de integración/CI; validación Docker/nginx/systemd en host Linux; validación contra Supabase real; agregar pruebas automatizadas para CRUD admin/catálogos/RBAC nuevos.
+
+## 11. Pase DevOps: empaquetado Docker / Compose / nginx / respaldos
+
+Fecha: 2026-12-22. Continúa la sección 10.
+
+### Auditoría previa y cambios aplicados
+- **`deploy/Dockerfile.api`**: antes el runtime copiaba `/app` completo (incluía dependencias de desarrollo y de la web). Ahora es multi-stage `deps → build → prod-deps → runtime`: compila la API con tsup (empaqueta `@construmax/domain` por `noExternal` y genera `dist/scripts/{migrate,seed}.js`), instala solo dependencias de producción de la API (`npm ci --omit=dev --workspace @construmax/api`), y copia `dist`, `package.json`, `supabase/{migrations,seed.sql,seed_real.sql}`; usuario `node`, `SUPABASE_DIR=/app/supabase`, healthcheck `/healthz`. Nuevo `deploy/docker-entrypoint.api.sh` aplica migraciones pendientes con control (`migraciones_aplicadas`) antes de arrancar (`RUN_MIGRATIONS=false` lo omite).
+- **`deploy/Dockerfile.web`**: multi-stage `deps → build → runtime`; copia solo `.next/standalone`, `.next/static`, `scripts/start-standalone.mjs` y `dotenv` (única dependencia del script de arranque). Mantiene `WEB_PORT=3000`, `HOSTNAME=0.0.0.0`, carga opcional de `.env` raíz, estáticos y healthcheck `/login`; usuario `node`.
+- **`deploy/docker-compose.yml`**: ya no monta `supabase/init.sql` en `docker-entrypoint-initdb.d`; las migraciones `0001`-`0004` las aplica el entrypoint de la API con tracking. Redes `backend` (`internal: true`, solo `db`↔`api`) y `frontend` (`api`↔`web`); `db` sin puerto publicado; `api`/`web` solo en `127.0.0.1`; volumen `construmax_pgdata`; `ENABLE_DEMO` respetado desde `.env` (default `false`); variables `COMPOSE_DATABASE_URL/DIRECT_URL/DB_SSL/RUN_MIGRATIONS`; semillas real y demo separadas y explícitas (no automáticas).
+- **`deploy/docker-compose.supabase.yml`** (nuevo): override para usar Supabase sin `db` (`!reset` de `depends_on`, `COMPOSE_*`, `DB_SSL=auto|require`, `db` en perfil no activado).
+- **`.env.example`**: documenta puertos, variables Compose y alternancia PostgreSQL en contenedor vs Supabase (transaction pooler 6543 runtime / session pooler 5432 `DIRECT_URL`, SSL, comando de levantamiento).
+- **`deploy/nginx/construmax.conf`**: `map` de upgrade para keepalive real, `server_tokens off`, cabeceras de seguridad, `X-Forwarded-Host`, timeouts, y bloque HTTPS comentado separado (`TLSv1.2/1.3`, HSTS, redirección 80→443).
+- **`deploy/scripts/backup.sh`**: `umask 077`, chequeo de `pg_dump`, detección SSL `auto` para Supabase/`sslmode=require`, validación de retención, archivo `.partial` atómico, verificación de dump no vacío y limpieza ante error.
+- **`apps/api/tests/integration/auth-rbac.test.ts`**: se actualizó una aserción obsoleta de `/api/proveedores` (el proveedor ahora devuelve también los campos comerciales de la migración 0004) usando `objectContaining`; el conteo de pruebas no cambia.
+- **`docs/DEPLOYMENT.md`**: secciones 1, 4, 5, 7 y 9 actualizadas al nuevo empaquetado, Compose, Supabase, nginx, respaldo y verificación.
+
+### Verificación ejecutada
+- `npm run typecheck` OK (domain, api, web).
+- `npm test` OK: **215 pruebas / 25 archivos** (domain 14, web 80, api 121 = 44 unitarias + 77 integración contra `construmax_test` local en 5433). Conteos sin cambios respecto de `docs/PRUEBAS.md`.
+- `npm run build` OK (API tsup + web Next standalone; genera `apps/web/.next/standalone/apps/web/server.js`).
+- `docker compose -p construmax-pase --env-file .env -f deploy/docker-compose.yml up -d --build` OK en Docker Desktop (Engine 29.7.2, Compose 5.4.0), con `API_PORT=4100`, `WEB_PORT=3100` y `CORS_ORIGINS=http://localhost:3100`:
+  - Imágenes construidas: `construmax-api:local` y `construmax-web:local`; contenido runtime `/app`: ~19 MB API y ~68 MB web; ambos ejecutan como usuario `node`.
+  - `db`, `api` y `web` en estado `healthy`; `db` sin puerto en el host (verificado que 55432 no escucha).
+  - Logs de API: aplicadas `0001`-`0004` en el primer arranque; tras reinicio: `No hay migraciones pendientes.`.
+  - `sql/seed_produccion_real.sql` aplicado dos veces en el contenedor `db`: exit 0 ambas, sin duplicados.
+  - HTTP web/API: `GET :4100/healthz` 200, `GET :4100/readyz` 200; `GET :3100/login` 200, `GET :3100/demo` 200 y assets `/_next/static/...` 200; sin cookie `GET :3100/api/proxy/auth/me` 401 con `Set-Cookie: construmax_sesion=; Max-Age=0; HttpOnly; SameSite=lax`; `GET :3100/administracion` 307 a login; login con `admin@construmax.local` 200 + cookie y `/api/proxy/auth/me` 200 (`Administrador inicial`, rol ADMIN).
+  - `nginx -t` OK con `nginx:1.27-alpine` sobre `deploy/nginx/construmax.conf`.
+  - `deploy/scripts/backup.sh`: `bash -n` OK y prueba real contra `db` del compose con contenedor temporal `postgres:16-alpine` (`bash` instalado en el contenedor): dump custom de ~71 KB y `pg_restore --list` OK (166 entradas TOC).
+  - `docker compose config -q` OK en modo local y con el override Supabase (variables `COMPOSE_*` de prueba).
+- Contenedores/volumen/redes de prueba eliminados al finalizar (`down -v`).
+
+### Pendientes / bloqueos
+- Supabase real no se validó en esta pasada (no se usaron credenciales ni tráfico contra Supabase; solo se validó configuración/override).
+- TLS real con certificados, nginx, systemd y cron de respaldos no se ejecutaron en un host Linux productivo; `nginx -t` valida sintaxis, no el certificado ni el proxy en vivo.
+- Pendiente recomendado para CI: servicio PostgreSQL 16 en el pipeline para `npm test` de integración, `docker compose config` y build de ambas imágenes.

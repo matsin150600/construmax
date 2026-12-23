@@ -233,7 +233,9 @@ describe('control de acceso por rol en el servidor', () => {
       'Cementos Andinos S.A.C.',
       'Distribuidora Ferretera del Norte S.A.C.',
     ]);
-    expect(proveedores.body).toContainEqual({ id: 1, ruc: '20123456781', razonSocial: 'Cementos Andinos S.A.C.' });
+    expect(proveedores.body).toContainEqual(
+      expect.objectContaining({ id: 1, ruc: '20123456781', razonSocial: 'Cementos Andinos S.A.C.' }),
+    );
 
     // Validaciones de negocio y DTO.
     const duplicado = await request(app)

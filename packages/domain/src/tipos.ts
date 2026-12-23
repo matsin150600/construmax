@@ -295,3 +295,127 @@ export interface ErrorApiCuerpo {
     detalles?: unknown;
   };
 }
+
+/* ─────────────────────────── Administración de usuarios ─────────── */
+
+export type EstadoUsuario = 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO';
+
+export interface UsuarioAdmin {
+  id: number;
+  email: string;
+  nombre: string;
+  rol: Rol;
+  activo: boolean;
+  bloqueado: boolean;
+  debeCambiarPassword: boolean;
+  creadoEn: string;
+  actualizadoEn: string | null;
+  ultimoAcceso: string | null;
+}
+
+export interface CrearUsuarioInput {
+  email: string;
+  nombre: string;
+  rol: Rol;
+  password: string;
+  debeCambiarPassword?: boolean;
+}
+
+export interface ActualizarUsuarioInput {
+  email?: string;
+  nombre?: string;
+  rol?: Rol;
+  activo?: boolean;
+  bloqueado?: boolean;
+  debeCambiarPassword?: boolean;
+  passwordNueva?: string;
+}
+
+/* ─────────────────────────────── Catálogos ──────────────────────── */
+
+export interface Categoria {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+}
+
+export interface CategoriaInput {
+  nombre: string;
+  descripcion?: string | null;
+}
+
+export interface UnidadMedida {
+  id: number;
+  codigo: string;
+  nombre: string;
+}
+
+export interface ProveedorDetalle extends Proveedor {
+  contacto: string | null;
+  telefono: string | null;
+  email: string | null;
+  plazoEntregaDias: number | null;
+  loteMinimo: number | null;
+  condiciones: string | null;
+  activo: boolean;
+  creadoEn: string;
+}
+
+export interface ProveedorInput {
+  ruc: string;
+  razonSocial: string;
+  contacto?: string | null;
+  telefono?: string | null;
+  email?: string | null;
+  plazoEntregaDias?: number | null;
+  loteMinimo?: number | null;
+  condiciones?: string | null;
+  activo?: boolean;
+}
+
+export interface Producto {
+  id: number;
+  sku: string;
+  nombre: string;
+  idCategoria: number;
+  categoria: string;
+  idUnidad: number;
+  unidadCodigo: string;
+  unidad: string;
+  factorConversion: number;
+  activo: boolean;
+  creadoEn: string;
+}
+
+export interface ProductoInput {
+  sku: string;
+  nombre: string;
+  idCategoria: number;
+  idUnidad: number;
+  factorConversion?: number;
+  activo?: boolean;
+}
+
+export interface Ubicacion {
+  id: number;
+  codigo: string;
+  nombre: string;
+  tipo: 'BODEGA' | 'OBRA' | 'TIENDA';
+  activo: boolean;
+}
+
+export interface UbicacionInput {
+  codigo: string;
+  nombre: string;
+  tipo: 'BODEGA' | 'OBRA' | 'TIENDA';
+  activo?: boolean;
+}
+
+export interface AjusteManualInput {
+  idMov: string;
+  sku: string;
+  idUbicacion?: number;
+  cantidad: number;
+  motivo: string;
+  tipo: 'AJUSTE_POSITIVO' | 'AJUSTE_NEGATIVO';
+}

@@ -13,12 +13,14 @@ const ICONO_POR_VISTA: Record<VistaId, IconoNombre> = {
   reposicion: 'calculadora',
   asistente: 'chat',
   movimientos: 'lista',
+  administracion: 'escudo',
 };
 
 const NOMBRE_DEMO: Record<Rol, string> = {
   ALMACEN: 'Carlos Mendoza',
   COMPRAS: 'Rosa Delgado',
   VENTAS: 'Diego Torres',
+  AUDITORIA: 'Lucía Ríos',
   ADMIN: 'Patricia Vega',
 };
 

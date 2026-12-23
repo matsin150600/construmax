@@ -159,7 +159,7 @@ Matriz de acceso (ver también `docs/API.md`):
 | --- | --- |
 | `GET /healthz`, `GET /readyz`, `GET /api/salud`, `POST /api/auth/login` | público (login limitado) |
 | `GET /api/existencias`, `GET /api/ordenes-compra`, `GET /api/movimientos`, `GET /api/movimientos/:idMov`, `GET /api/reposicion`, `POST /api/reposicion/calcular`, `POST /api/asistente/consulta`, `GET /api/auth/me` | cualquier rol autenticado |
-| `POST /api/ordenes-compra`, `GET /api/proveedores`, `PUT /api/reposicion/parametros/:sku` | COMPRAS, ADMIN |
+| `POST /api/ordenes-compra`, `GET/POST/PUT /api/proveedores`, `GET/POST/PUT /api/productos`, `GET/POST/PUT /api/categorias`, `PUT /api/reposicion/parametros/:sku` | COMPRAS, ADMIN |
 | `POST /api/recepciones`, `POST /api/salidas`, `POST /api/conteos` | ALMACEN, ADMIN |
 | `GET /api/auditoria/discrepancias`, `POST /api/auditoria/discrepancias/:id/resolver`, `GET /api/auditoria/eventos`, `GET /api/auditoria/ajustes` | ADMIN |
 

@@ -9,7 +9,7 @@ npm workspaces con tres piezas:
   formateo de cantidades y el motor de reposición (decimal.js).
 
 La base de datos es PostgreSQL con SQL migratorio versionado en `supabase/migrations`
-y datos de ejemplo en `supabase/seed.sql`.
+y datos de ejemplo en `supabase/seed.sql` (demo) / `sql/seed_produccion_real.sql` (real).
 
 > La carpeta `maqueta_documentacion/` y `docs/reference/` contiene únicamente la
 > referencia visual del proyecto (HTML). No es funcional.
@@ -130,6 +130,7 @@ docker run -d --name construmax-pg -p 5433:5432 \
 | ALMACEN | `almacen@construmax.pe` | `Almacen#2026` |
 | COMPRAS | `compras@construmax.pe` | `Compras#2026` |
 | VENTAS | `ventas@construmax.pe` | `Ventas#2026` |
+| AUDITORIA | (crear desde Administración o SQL) | (definida al crear) |
 | ADMIN | `admin@construmax.pe` | `Admin#2026` |
 
 La API valida credenciales contra la base (inicio de sesión con
@@ -180,7 +181,7 @@ de 30 intentos cada 15 minutos.
   parciales, salidas, conteos/revisiones, reposición, discrepancias,
   asistente y flujo E2E completo).
 
-Total: **215 pruebas** (138 unitarias + 77 de integración). La matriz
+Total: **215 pruebas** (138 unitarias + 77 de integración, sin cambios en esta actualización de admin/catálogos). La matriz
 detallada M01–M06 / I01–I07 está en `docs/PRUEBAS.md`.
 
 Ejecución completa:

@@ -1,10 +1,18 @@
 name: construmax
 
-# Uso desde la raíz del monorepo:
+# Uso local (PostgreSQL en contenedor + API + web):
 #   docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
-# El servicio db aplica supabase/init.sql (solo esquema). Para datos de demo:
-#   docker compose --env-file .env -f deploy/docker-compose.yml exec \
-#     -e FORCE_SEED=1 api node apps/api/dist/scripts/seed.js
+#
+# Modo Supabase (sin contenedor db):
+#   docker compose --env-file .env \
+#     -f deploy/docker-compose.yml -f deploy/docker-compose.supabase.yml \
+#     up -d --build api web
+#
+# Las migraciones 0001-0004 se aplican al arrancar la API con
+# apps/api/dist/scripts/migrate.js (tabla public.migraciones_aplicadas).
+# Las semillas NO se cargan automáticamente; ver docs/DEPLOYMENT.md:
+#   - real (idempotente): sql/seed_produccion_real.sql (o supabase/seed_real.sql)
+#   - demo (solo desarrollo): FORCE_SEED=1 node apps/api/dist/scripts/seed.js
 services:
   db:
     image: postgres:16-alpine
@@ -13,21 +21,24 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-construmax}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+    # Sin puertos publicados: la BD solo es accesible por la red interna
+    # `backend` (API). Para administrar: docker compose exec db psql ...
     volumes:
       - construmax_pgdata:/var/lib/postgresql/data
-      - ../supabase/init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    networks:
+      - backend
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-construmax}"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 12
+      start_period: 10s
 
   api:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.api
+    image: construmax-api:local
     restart: unless-stopped
     depends_on:
       db:
@@ -35,24 +46,33 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-construmax}
-      DB_SSL: disable
+      # En modo local la URL apunta al contenedor db; COMPOSE_* permite
+      # sobrescribir sin tocar el DATABASE_URL del .env raíz (p. ej. Supabase).
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-construmax}}
+      DIRECT_URL: ${COMPOSE_DIRECT_URL:-postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-construmax}}
+      DB_SSL: ${COMPOSE_DB_SSL:-disable}
+      SUPABASE_DIR: /app/supabase
+      RUN_MIGRATIONS: ${COMPOSE_RUN_MIGRATIONS:-true}
       JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET en el .env raíz}
       SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-480}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:${WEB_PORT:-3000}}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      TRUST_PROXY: 1
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       AI_API_URL: ${AI_API_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-8000}
     ports:
-      - "${API_PORT:-4000}:4000"
+      - "127.0.0.1:${API_PORT:-4000}:4000"
+    networks:
+      - backend
+      - frontend
 
   web:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.web
+    image: construmax-web:local
     restart: unless-stopped
     depends_on:
       api:
@@ -66,7 +86,17 @@ services:
       ENABLE_DEMO: ${ENABLE_DEMO:-false}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    networks:
+      - frontend
 
 volumes:
   construmax_pgdata:
+
+networks:
+  # db <-> api: sin salida a Internet ni acceso desde el host.
+  backend:
+    internal: true
+  # api <-> web y publicación loopback de la web.
+  frontend:
+    driver: bridge

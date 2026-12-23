@@ -58,10 +58,37 @@ Sondas de salud: `/healthz` responde `200` con
 | Método | Ruta | Autenticación | Rol | Descripción |
 | --- | --- | --- | --- | --- |
 | POST | `/api/ordenes-compra` | sesión | COMPRAS, ADMIN | Emite una orden en estado `EMITIDA`. Body: `{ "idMov"?: "OC-2026-0007", "idProveedor": 1, "observacion"?: "…", "lineas": [{ "sku": "CEM-001", "cantidad": 25, "precioUnitario": 28.5 }] }`. Al menos una línea, máximo 30 líneas; el mismo SKU no puede repetirse en la orden. |
-| GET | `/api/proveedores` | sesión | COMPRAS, ADMIN | Lista proveedores. |
+| GET | `/api/proveedores` | sesión | COMPRAS, ADMIN | Lista proveedores (detalle). |
+| POST | `/api/proveedores` | sesión | COMPRAS, ADMIN | Crea proveedor (RUC único). |
+| PUT | `/api/proveedores/:id` | sesión | COMPRAS, ADMIN | Actualiza proveedor (activación/desactivación lógica y datos comerciales). |
 
 La emisión de OC es idempotente cuando se envía `idMov` (ver 4.5). La orden
 devuelta incluye `idMovOrigen` (el `idMov` usado, o `null` si no se envió).
+
+## 3.1 Catálogos maestros
+
+| Método | Ruta | Autenticación | Rol | Descripción |
+| --- | --- | --- | --- | --- |
+| GET | `/api/categorias` | sesión | autenticado | Lista categorías. |
+| POST | `/api/categorias` | sesión | COMPRAS, ADMIN | Crea categoría. |
+| PUT | `/api/categorias/:id` | sesión | COMPRAS, ADMIN | Actualiza categoría. |
+| GET | `/api/productos` | sesión | autenticado | Lista productos (SKU, categoría, unidad, factor de conversión, estado). |
+| POST | `/api/productos` | sesión | COMPRAS, ADMIN | Crea producto. SKU duplicado -> `409`. |
+| PUT | `/api/productos/:id` | sesión | COMPRAS, ADMIN | Actualiza producto / desactivación lógica. |
+| GET | `/api/unidades` | sesión | autenticado | Lista unidades de medida. |
+| GET | `/api/ubicaciones` | sesión | autenticado | Lista ubicaciones/almacenes. |
+| POST | `/api/ubicaciones` | sesión | ADMIN | Crea ubicación. |
+| PUT | `/api/ubicaciones/:id` | sesión | ADMIN | Actualiza/activa-desactiva ubicación. |
+
+## 3.2 Administración de usuarios (solo Administrador)
+
+| Método | Ruta | Autenticación | Rol | Descripción |
+| --- | --- | --- | --- | --- |
+| GET | `/api/admin/usuarios` | sesión | ADMIN | Lista usuarios (sin exponer hash de contraseña). |
+| POST | `/api/admin/usuarios` | sesión | ADMIN | Crea usuario. Body: `{ email, nombre, rol, password, debeCambiarPassword? }`. |
+| PUT | `/api/admin/usuarios/:id` | sesión | ADMIN | Edita usuario: datos, rol, activar/desactivar, bloquear/desbloquear, forzar cambio de contraseña, rotar contraseña (`passwordNueva`). |
+
+Reglas: no hay borrado destructivo; no se permite auto-desactivación, autobloqueo ni autocambio de rol; el sistema no permite quedar sin al menos un `ADMIN` activo. Los cambios se registran en auditoría.
 
 ## 4. Recepciones y salidas (escrituras idempotentes)
 
@@ -187,13 +214,14 @@ S     = s + demanda diaria * cobertura adicional
 - Si P <= s → brecha = max(0, S - P); cantidad = ceil(max(brecha, loteMinimo) / múltiplo) * múltiplo; prioridad `CRITICA` si P <= umbral crítico, si no `ALTA`.
 - Si falta algún parámetro (o la posición es inválida) → estado `DATOS_INCOMPLETOS` con la lista de campos faltantes (`faltantes`: [{ campo, etiqueta }]) y mensaje; no se estima nada. `DATOS_INCOMPLETOS` es el equivalente conceptual a `PENDIENTE_DATO` en la nomenclatura del mockup; el estado funcional no se renombra.
 
-## 7. Auditoría (solo ADMIN)
+## 7. Auditoría (ADMIN / AUDITORIA)
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/api/auditoria/discrepancias` | Lista discrepancias (estado EN_REVISION / RESUELTA). |
-| GET | `/api/auditoria/eventos` | Eventos de auditoría (filtros opcionales `limite`, `resultado`, `tipo`). |
-| GET | `/api/auditoria/ajustes` | Ajustes auditados (vía movimientos de tipo AJUSTE_*). |
+| GET | `/api/auditoria/discrepancias` | Lista discrepancias (estado EN_REVISION / RESUELTA). (ADMIN/AUDITORIA) |
+| POST | `/api/auditoria/discrepancias/:id/resolver` | Resuelve discrepancia (`AJUSTAR`/`MANTENER`, observación obligatoria). (solo ADMIN) |
+| GET | `/api/auditoria/eventos` | Eventos de auditoría (filtros opcionales `limite`, `resultado`, `tipo`). (ADMIN/AUDITORIA) |
+| GET | `/api/auditoria/ajustes` | Ajustes auditados (vía movimientos de tipo AJUSTE_*). (ADMIN/AUDITORIA) |
 
 Cada operación válida o rechazada (inicio de sesión, recepción, salida, orden
 de compra, conteo/revisión de discrepancia, parámetros de reposición, alertas

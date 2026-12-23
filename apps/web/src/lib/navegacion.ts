@@ -1,7 +1,7 @@
 import type { Rol } from '@construmax/domain';
 import type { IconoNombre } from '@/components/icons';
 
-export type VistaId = 'existencias' | 'recepcion' | 'reposicion' | 'asistente' | 'movimientos';
+export type VistaId = 'existencias' | 'recepcion' | 'reposicion' | 'asistente' | 'movimientos' | 'administracion';
 
 export interface DefinicionVista {
   id: VistaId;
@@ -49,6 +49,14 @@ export const VISTAS: DefinicionVista[] = [
     subtitulo: 'Kardex append-only: recepciones, salidas y ajustes',
     icono: 'lista',
     ruta: '/movimientos',
+  },
+  {
+    id: 'administracion',
+    titulo: 'Administración',
+    subtitulo: 'Usuarios, roles y catálogos maestros',
+    icono: 'escudo',
+    ruta: '/administracion',
+    roles: ['ADMIN'],
   },
 ];
 

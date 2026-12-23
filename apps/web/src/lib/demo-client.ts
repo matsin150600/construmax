@@ -413,12 +413,25 @@ export class DemoClient implements ConstrumaxClient {
     return this.ordenesOrdenadas().map((o) => ({ ...o, lineas: o.lineas.map((l) => ({ ...l })) }));
   }
 
-  async listarProveedores(): Promise<Proveedor[]> {
+  async listarProveedores() {
     this.exigirRol(['COMPRAS', 'ADMIN'], 'GET /proveedores');
-    return [...this.estado.proveedores]
-      .sort((a, b) => a.razonSocial.localeCompare(b.razonSocial))
-      .map((p) => ({ ...p }));
+    return this.estado.proveedores.map((p: any) => ({ ...p, contacto: null, telefono: null, email: null, plazoEntregaDias: null, loteMinimo: null, condiciones: null, activo: true, creadoEn: new Date().toISOString() }));
   }
+  async crearProveedor(_input: unknown): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async actualizarProveedor(_id: number, _input: unknown): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async listarCategorias(): Promise<any[]> { return [{ id: 1, nombre: 'Cemento y aglomerantes', descripcion: null }, { id: 2, nombre: 'Acero y fierro', descripcion: null }]; }
+  async crearCategoria(_input: any): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async actualizarCategoria(_id: number, _input: any): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async listarProductos(): Promise<any[]> { return (this.estado.productos ?? []).map((p: any, i: number) => ({ id: i + 1, sku: p.sku, nombre: p.nombre, idCategoria: 1, categoria: p.categoria ?? 'General', idUnidad: 1, unidadCodigo: p.unidad ?? 'UND', unidad: p.unidad ?? 'Unidad', factorConversion: 1, activo: true, creadoEn: new Date().toISOString() })); }
+  async crearProducto(_input: any): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async actualizarProducto(_id: number, _input: any): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async listarUnidades(): Promise<any[]> { return [{ id: 1, codigo: 'UND', nombre: 'Unidad' }, { id: 2, codigo: 'KG', nombre: 'Kilogramo' }]; }
+  async listarUbicaciones(): Promise<any[]> { return [{ id: 1, codigo: 'ALM-PRINCIPAL', nombre: 'Almacén principal', tipo: 'BODEGA', activo: true }]; }
+  async crearUbicacion(_input: any): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async actualizarUbicacion(_id: number, _input: any): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async listarUsuarios(): Promise<any[]> { return []; }
+  async crearUsuario(_input: any): Promise<any> { throw new Error('No disponible en demostración.'); }
+  async actualizarUsuario(_id: number, _input: any): Promise<any> { throw new Error('No disponible en demostración.'); }
 
   async emitirOrdenCompra(input: NuevaOrdenCompraInput): Promise<OrdenCompra> {
     this.exigirRol(['COMPRAS', 'ADMIN'], 'POST /ordenes-compra');

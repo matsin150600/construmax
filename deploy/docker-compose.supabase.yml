@@ -1,0 +1,22 @@
+# Override para usar Supabase (u otro PostgreSQL gestionado) en lugar del
+# contenedor db. Requiere Docker Compose >= 2.24 (soporte de !reset).
+#
+# Defina en el .env de la raíz:
+#   COMPOSE_DATABASE_URL=postgres://postgres.<ref>:<pass>@aws-0-<reg>.pooler.supabase.com:6543/postgres?pgbouncer=true
+#   COMPOSE_DIRECT_URL=postgres://postgres.<ref>:<pass>@aws-0-<reg>.pooler.supabase.com:5432/postgres
+#   COMPOSE_DB_SSL=require        # o auto
+#
+# Uso:
+#   docker compose --env-file .env \
+#     -f deploy/docker-compose.yml -f deploy/docker-compose.supabase.yml \
+#     up -d --build api web
+services:
+  db:
+    profiles: ["local-db"]
+
+  api:
+    depends_on: !reset {}
+    environment:
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:?Defina COMPOSE_DATABASE_URL (pooler de Supabase) para el modo Supabase}
+      DIRECT_URL: ${COMPOSE_DIRECT_URL:-}
+      DB_SSL: ${COMPOSE_DB_SSL:-auto}

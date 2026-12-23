@@ -29,23 +29,25 @@ interface FilaUsuario {
   rol: Rol;
   password_hash: string;
   activo: boolean;
+  bloqueado: boolean;
+  debe_cambiar_password: boolean;
 }
 
 // Hash señuelo para igualar tiempos cuando el correo no existe.
 const HASH_SEÑUELO =
   'scrypt$00000000000000000000000000000000$00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
 
-export async function iniciarSesion(pool: Pool, dto: LoginDto, config: ConfigApi): Promise<LoginRespuesta> {
+export async function iniciarSesion(pool: Pool, dto: LoginDto, config: ConfigApi): Promise<LoginRespuesta & { debeCambiarPassword: boolean }> {
   const { rows } = await q<FilaUsuario>(
     pool,
-    `SELECT id_usuario, email, nombre, rol, password_hash, activo
+    `SELECT id_usuario, email, nombre, rol, password_hash, activo, bloqueado, debe_cambiar_password
      FROM usuarios
      WHERE email = $1`,
     [dto.email],
   );
   const fila = rows[0];
   const valida = verifyPassword(dto.password, fila?.password_hash ?? HASH_SEÑUELO);
-  if (!fila || !fila.activo || !valida) {
+  if (!fila || !fila.activo || fila.bloqueado || !valida) {
     throw errores.credencialesInvalidas();
   }
 
@@ -67,16 +69,18 @@ export async function iniciarSesion(pool: Pool, dto: LoginDto, config: ConfigApi
   });
 
   const { token, expiraEn } = await firmarToken(usuario, config.jwtSecret, config.sessionTtlMinutos);
-  return { token, expiraEn, usuario };
+  return { token, expiraEn, usuario, debeCambiarPassword: !!fila.debe_cambiar_password };
 }
 
 export async function obtenerUsuarioActivo(pool: Pool, id: number): Promise<UsuarioSesion | null> {
   const { rows } = await q<FilaUsuario>(
     pool,
-    `SELECT id_usuario, email, nombre, rol, activo FROM usuarios WHERE id_usuario = $1`,
+    `SELECT id_usuario, email, nombre, rol, activo, bloqueado, debe_cambiar_password
+     FROM usuarios
+     WHERE id_usuario = $1`,
     [id],
   );
   const fila = rows[0];
-  if (!fila || !fila.activo) return null;
+  if (!fila || !fila.activo || fila.bloqueado) return null;
   return { id: Number(fila.id_usuario), email: fila.email, nombre: fila.nombre, rol: fila.rol };
 }
